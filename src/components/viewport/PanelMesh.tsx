@@ -4,6 +4,7 @@ import { Edges, TransformControls } from '@react-three/drei'
 import type { Panel } from '../../types/panel'
 import { MM_TO_M, toMetres } from '../../lib/geometry'
 import { findMaterial } from '../../lib/materials'
+import { findBandingMaterial } from '../../lib/banding'
 import { parseSolidKey } from '../../lib/cuts'
 import { roundToUnitGrid } from '../../lib/units'
 import { SNAP_THRESHOLD_MM, snapGroupDelta, snapHintFromTarget } from '../../lib/snapping'
@@ -11,7 +12,7 @@ import { useDesignStore } from '../../store/designStore'
 import { ResizeHandles } from './ResizeHandles'
 import { palette } from './palette'
 import { panelGeometry } from './panelGeometry'
-import { lookOf } from './finishLook'
+import { bandStripTexture, chipTexture, lookOf, pliesTexture, type Look } from './finishLook'
 import { usePhotos } from './photos'
 import { useGesture, type GestureSpec } from './useGesture'
 import { useCompact } from '../../hooks/useMedia'
@@ -64,8 +65,11 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
   const unit = useDesignStore((s) => s.unit)
   const precision = useDesignStore((s) => s.precision)
   const material = useDesignStore((s) => findMaterial(s.materials, panel.materialId))
+  const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   usePhotos() // re-render when the finish's photo arrives
   const look = lookOf(material)
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
+  const bandEdges = panel.banding?.edges
 
   const paint = palette()
   const gesture = useGesture()
@@ -83,8 +87,8 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
 
   // Rounded corners need a real outline, and cut joints a diced shape
   // (`solid`, see lib/cuts); square panels keep the plain box. Rebuilt only
-  // when the shape or grain changes — not on every move, which only changes
-  // the position.
+  // when the shape, grain or banded edges change — not on every move, which
+  // only changes the position.
   const { id, length, width, thickness, normal, grain } = panel
   const cornersKey = panel.corners?.join(',') ?? ''
   const geometry = useMemo(
@@ -100,11 +104,25 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
           corners: cornersKey ? (cornersKey.split(',').map(Number) as Panel['corners']) : undefined,
         },
         parseSolidKey(solid),
+        { bandEdges, edgeLook: material.edgeLook },
       ),
-    [id, length, width, thickness, normal, grain, cornersKey, solid],
+    // `bandEdges` keeps its identity unless the banding is edited (a move
+    // spreads the panel but not the field), so it's the stable dependency.
+    [id, length, width, thickness, normal, grain, cornersKey, solid, bandEdges, material.edgeLook],
   )
   useEffect(() => () => geometry.dispose(), [geometry])
   const position = toMetres(panel.position)
+
+  // One look per edge: a banded edge draws the banding's decor with the
+  // roundover shading and the glue line; an unbanded one the material's
+  // raw-edge look; 'same' (or absent) reuses the face's.
+  const edgeLooks: (Look | null)[] = [0, 1, 2, 3].map((e) => {
+    if (hidden) return null
+    if (band && bandEdges?.[e]) return { ...lookOf(band), map: bandStripTexture(band) }
+    if (material.edgeLook === 'plies') return { ...look, map: pliesTexture(thickness), color: material.color }
+    if (material.edgeLook === 'chip') return { ...look, map: chipTexture(), color: material.color }
+    return null
+  })
 
   const selectedNow = () => {
     const { panels, selectedIds } = useDesignStore.getState()
@@ -276,26 +294,34 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
         }
       >
         <primitive object={geometry} attach="geometry" />
-        {/* A hidden panel is a faint light-grey ghost: a barely-there transparent
-            fill so its shape still reads, but you can see straight through it.
-            The `key` forces a fresh material when visibility flips — toggling
-            `transparent` on an existing material doesn't reliably take, leaving
-            it rendering opaque — or when a texture comes or goes, which needs
-            its shader rebuilt. */}
-        <meshStandardMaterial
-          key={hidden ? 'ghost' : `${look.map?.uuid ?? 'flat'}:${look.normalMap?.uuid ?? ''}`}
-          color={hidden ? paint.ghost : look.color}
-          map={hidden ? null : look.map}
-          normalMap={hidden ? null : look.normalMap}
-          normalScale={look.normalScale}
-          roughness={look.roughness}
-          metalness={hidden ? 0 : look.metalness}
-          transparent={hidden}
-          opacity={hidden ? 0.2 : 1}
-          depthWrite={!hidden}
-          emissive={selected || previewed ? paint.accent : paint.none}
-          emissiveIntensity={selected ? 0.35 : previewed ? 0.2 : 0}
-        />
+        {/* The face, then one material per edge — the geometry's five groups
+            (see panelGeometry). A hidden panel is a faint light-grey ghost:
+            a barely-there transparent fill so its shape still reads, but you
+            can see straight through it. The `key` forces a fresh material
+            when visibility flips — toggling `transparent` on an existing
+            material doesn't reliably take, leaving it rendering opaque — or
+            when a texture comes or goes, which needs its shader rebuilt. */}
+        {[look, ...edgeLooks].map((edge, i) => {
+          const l = edge ?? look
+          const colorKey = typeof l.color === 'string' ? l.color : l.color.getHexString()
+          return (
+            <meshStandardMaterial
+              key={`${i}:${hidden ? 'ghost' : `${l.map?.uuid ?? 'flat'}:${l.normalMap?.uuid ?? ''}:${colorKey}`}`}
+              attach={`material-${i}`}
+              color={hidden ? paint.ghost : l.color}
+              map={hidden ? null : l.map}
+              normalMap={hidden ? null : l.normalMap}
+              normalScale={l.normalScale}
+              roughness={l.roughness}
+              metalness={hidden ? 0 : l.metalness}
+              transparent={hidden}
+              opacity={hidden ? 0.2 : 1}
+              depthWrite={!hidden}
+              emissive={selected || previewed ? paint.accent : paint.none}
+              emissiveIntensity={selected ? 0.35 : previewed ? 0.2 : 0}
+            />
+          )
+        })}
         <Edges
           threshold={15}
           color={selected || previewed ? paint.accent : hidden ? paint.ghostEdge : paint.panelEdge}

@@ -1,5 +1,6 @@
 import {
   BufferAttribute,
+  ClampToEdgeWrapping,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -12,9 +13,11 @@ import {
   type Texture,
 } from 'three'
 import type { Panel } from '../../types/panel'
-import { axisField } from '../../lib/geometry'
+import { MM_TO_M, axisField } from '../../lib/geometry'
 import { finishInfo, variantOf } from '../../lib/finishes'
-import type { Material } from '../../lib/materials'
+import type { BandingMaterial } from '../../lib/banding'
+import type { EdgeLook, Material } from '../../lib/materials'
+import { EDGE_DIRS } from '../../lib/rounding'
 import { drawPattern } from '../../lib/patterns'
 import { photoOf, stainFactor } from './photos'
 
@@ -59,6 +62,130 @@ function textureFor(material: Material): DataTexture | null {
     texture.needsUpdate = true
   }
   textures.set(key, texture)
+  return texture
+}
+
+/** Edge strip textures — one per (finish, variant) for a banding's stripe,
+ *  one per thickness for plywood's plies, one for chipboard's speckle —
+ *  drawn once each and shared by every panel that needs them. */
+const strips = new Map<string, DataTexture>()
+
+/** Stripes across the thickness at this nominal ply thickness (mm); the
+ *  count rounds and the stripes tile exactly (18 mm → 12 of 1.5). */
+const PLY_MM = 1.5
+
+/** The glue-line trace: the share of the thickness, at each end, where the
+ *  band meets the face. */
+const GLUE_FRACTION = 0.045
+
+/**
+ * A roundover's shading across a band's thickness, v ∈ [0, 1]: the profile's
+ * radius is half the band's own thickness, so the same normalised curve
+ * serves every thickness — darker toward each glue line, a highlight along
+ * the stripe's crown, and a thin darker trace where the band meets the face.
+ */
+function bandShade(v: number): number {
+  const round = 0.72 + 0.28 * Math.sin(Math.PI * v)
+  return Math.min(v, 1 - v) < GLUE_FRACTION ? round * 0.6 : round
+}
+
+/** A greyscale strip texture: `grey(x, y)` per texel, u repeating every
+ *  `metres`, v clamped to one span (the thickness). */
+function stripTexture(
+  w: number,
+  h: number,
+  grey: (x: number, y: number) => number,
+  metres: number,
+): DataTexture {
+  const rgba = new Uint8Array(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const g = Math.round(255 * Math.min(1, Math.max(0, grey(x, y))))
+      rgba.set([g, g, g, 255], (y * w + x) * 4)
+    }
+  }
+  const texture = new DataTexture(rgba, w, h, RGBAFormat)
+  texture.colorSpace = SRGBColorSpace
+  texture.wrapS = RepeatWrapping
+  texture.wrapT = ClampToEdgeWrapping
+  // v spans the thickness in [0, 1] (see `applyPanelUVs`); u keeps the
+  // pattern's real-world scale along the edge.
+  texture.repeat.set(1 / metres, 1)
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 8
+  texture.needsUpdate = true
+  return texture
+}
+
+/**
+ * A banded edge's stripe: the banding's decor pattern along the edge,
+ * multiplied by the roundover shading and the glue line across the thickness.
+ * A band without a finish is a flat colour carrying only the shading.
+ */
+export function bandStripTexture(band: BandingMaterial): DataTexture {
+  const key = `band:${band.finish ?? 'paint'}:${band.variant ?? ''}`
+  const cached = strips.get(key)
+  if (cached) return cached
+  const tile = drawPattern(band.finish, band.variant)
+  const h = 64
+  const texture = stripTexture(
+    tile?.size ?? 32,
+    h,
+    (x, y) => {
+      const pattern = tile ? tile.grey[(y % tile.size) * tile.size + x] / 255 : 1
+      return pattern * bandShade((y + 0.5) / h)
+    },
+    tile?.metres ?? 0.8,
+  )
+  strips.set(key, texture)
+  return texture
+}
+
+/** Plywood's raw edge: plies and glue lines across the thickness. */
+export function pliesTexture(thicknessMm: number): DataTexture {
+  const key = `plies:${thicknessMm}`
+  const cached = strips.get(key)
+  if (cached) return cached
+  const count = Math.max(1, Math.round(thicknessMm / PLY_MM))
+  const h = 128
+  const texture = stripTexture(
+    4,
+    h,
+    (_x, y) => {
+      const s = ((y + 0.5) / h) * count
+      const local = s - Math.floor(s)
+      // Veneers alternate light and dark; a glue line darkens each boundary.
+      const base = Math.floor(s) % 2 === 0 ? 1 : 0.86
+      return Math.min(local, 1 - local) < 0.07 ? base * 0.5 : base
+    },
+    1,
+  )
+  strips.set(key, texture)
+  return texture
+}
+
+/** Faced chipboard's raw edge: a speckle of pressed wood. */
+export function chipTexture(): DataTexture {
+  const cached = strips.get('chip')
+  if (cached) return cached
+  const hash = (x: number, y: number) => {
+    let h = Math.imul(x, 374761393) + Math.imul(y, 668265263)
+    h = Math.imul(h ^ (h >>> 13), 1274126177)
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295
+  }
+  // A 5 cm patch of chip, so the speckle reads at the board's own scale.
+  const texture = stripTexture(
+    64,
+    64,
+    (x, y) => {
+      const r = hash(x, y)
+      return r < 0.25 ? 0.5 + 0.25 * hash(x + 7, y + 13) : 0.78 + 0.22 * r
+    },
+    0.05,
+  )
+  strips.set('chip', texture)
   return texture
 }
 
@@ -108,23 +235,57 @@ function offsetFor(id: string): [number, number] {
  * coordinate runs along the part's grain (its length unless the grain is set
  * to its width) and the second across it; on the ends, where the grain runs
  * into the face, along the other face edge, then the thickness.
+ *
+ * An edge whose side face carries its own texture — a banded edge's stripe,
+ * or the material's plies / chip look — is mapped differently instead: u
+ * along the edge's own axis (the stripe's grain follows the edge), v
+ * normalised to [0, 1] across the thickness, so the shading lands once, top
+ * to bottom, whatever the panel's thickness.
  */
-export function applyPanelUVs(geometry: BufferGeometry, panel: Pick<Panel, 'id' | 'normal' | 'grain'>): void {
+export interface PanelUVs {
+  /** Per-vertex class (0 a face, 1..4 an edge), from the geometry's grouping
+   *  (see panelGeometry's `groupByEdge`). */
+  classes: Uint8Array
+  /** Which edges carry banding, and the material's raw-edge look — from the
+   *  caller that knows the design (see panelGeometry's `PanelEdgeInfo`). */
+  bandEdges?: readonly boolean[]
+  edgeLook?: EdgeLook
+}
+
+export function applyPanelUVs(
+  geometry: BufferGeometry,
+  panel: Pick<Panel, 'id' | 'normal' | 'grain' | 'thickness'>,
+  uvs?: PanelUVs,
+): void {
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')
   const along = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === (panel.grain === 'width' ? 'width' : 'length'))!
   const across = ([0, 1, 2] as const).find((a) => a !== along && axisField(panel.normal, a) !== 'thickness')!
   const thick = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'thickness')!
+  const lengthAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'length')!
+  const widthAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'width')!
   const [ou, ov] = offsetFor(panel.id)
+  const thickM = panel.thickness * MM_TO_M
+
+  // An edge's side face is strip-mapped when it carries its own texture.
+  const strip = (e: number) =>
+    uvs !== undefined && (uvs.bandEdges?.[e] === true || uvs.edgeLook === 'plies' || uvs.edgeLook === 'chip')
 
   const uv = new Float32Array(position.count * 2)
   for (let i = 0; i < position.count; i++) {
+    const edge = (uvs?.classes[i] ?? 0) - 1
+    if (edge >= 0 && strip(edge)) {
+      // u along the edge's own axis, v across the thickness in [0, 1].
+      const axis = EDGE_DIRS[edge][0] !== 0 ? lengthAxis : widthAxis
+      uv[i * 2] = position.getComponent(i, axis) + ou
+      uv[i * 2 + 1] = position.getComponent(i, thick) / thickM + 0.5
+      continue
+    }
     const n = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]
     const facing = n.indexOf(Math.max(...n))
     // Axes of the face this vertex belongs to: the grain wherever it lies in
     // the face, else the other face edge; then whatever's left.
-    const [a, b] =
-      facing === thick ? [along, across] : facing === across ? [along, thick] : [across, thick]
+    const [a, b] = facing === thick ? [along, across] : facing === across ? [along, thick] : [across, thick]
     const coord = (axis: number) => position.getComponent(i, axis)
     uv[i * 2] = coord(a) + ou
     uv[i * 2 + 1] = coord(b) + ov

@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -11,7 +12,8 @@ import {
 import type { Panel } from '../../types/panel'
 import type { Bounds } from '../../lib/bounds'
 import { MM_TO_M, axisField, panelBoxSize, toMetres } from '../../lib/geometry'
-import { cornerRadii, hasRounding, roundedOutline } from '../../lib/rounding'
+import { cornerRadii, hasRounding, roundedOutline, EDGE_DIRS } from '../../lib/rounding'
+import type { EdgeLook } from '../../lib/materials'
 import { applyPanelUVs } from './finishLook'
 
 type ShapeFields = Pick<Panel, 'length' | 'width' | 'thickness' | 'normal' | 'corners'>
@@ -86,7 +88,11 @@ function clipToRect(polygon: Point[], u0: number, u1: number, v0: number, v1: nu
 /**
  * The mesh geometry for a panel with cuts taken out of it, centred on the
  * origin like the plain box. `solid` is the wood that's left, as boxes in mm
- * from the panel's centre (see `localSolid`).
+ * from the panel's centre (see `localSolid`). `edgeClasses`, when given,
+ * receives one class per emitted triangle (0 a face, 1..4 a panel edge —
+ * see `edgeClassifier`): a side wall on the outline is one of the panel's
+ * edges, one between two filled columns is a joint's raw wall, and counts
+ * as a face.
  *
  * The panel is diced along every face of those boxes: slabs through its
  * thickness, and columns across its face, each column trimmed to the face
@@ -95,10 +101,11 @@ function clipToRect(polygon: Point[], u0: number, u1: number, v0: number, v1: nu
  * face is one whole cell side, neighbouring faces meet edge to edge, which
  * keeps the drawn edges to the real ones.
  */
-export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeometry {
+export function cutPanelGeometry(panel: ShapeFields, local: Bounds[], edgeClasses?: number[]): BufferGeometry {
   const u = axisOf(panel.normal, 'length')
   const v = axisOf(panel.normal, 'width')
   const w = axisOf(panel.normal, 'thickness')
+  const classify = edgeClassifier(panel)
 
   const lines = ([0, 1, 2] as const).map((k) => {
     const sorted = local.flatMap((b) => [b.min[k], b.max[k]]).sort((a, b) => a - b)
@@ -119,6 +126,20 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
         [panel.length / 2, panel.width / 2],
         [-panel.length / 2, panel.width / 2],
       ]
+  // Which side walls are pieces of the outline itself — the panel's edges —
+  // and which are a joint's raw wall between two filled columns. A wall
+  // counts as outline when its ends and its middle all sit on an outline
+  // segment (a chord across a corner dips inside between its ends).
+  const segments = outline.map((p, i) => [p, outline[(i + 1) % outline.length]] as const)
+  const distToSegment = (pt: Point, a: Point, b: Point) => {
+    const abx = b[0] - a[0]
+    const aby = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * abx + (pt[1] - a[1]) * aby) / (abx * abx + aby * aby)))
+    return Math.hypot(pt[0] - (a[0] + abx * t), pt[1] - (a[1] + aby * t))
+  }
+  const onOutline = (pt: Point) => segments.some(([a, b]) => distToSegment(pt, a, b) < EPS)
+  const wallOnOutline = (p: Point, q: Point) =>
+    onOutline(p) && onOutline(q) && onOutline([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2])
   const columns = new Map<string, Point[]>()
   const column = (iu: number, iv: number) => {
     const key = `${iu},${iv}`
@@ -175,6 +196,7 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
               world(...polygon[i + 1], level),
               normal,
             )
+            edgeClasses?.push(0)
           }
         }
 
@@ -197,6 +219,8 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
           const [a, b, c, d] = [world(...p, w0), world(...q, w0), world(...q, w1), world(...p, w1)]
           triangle(a, b, c, normal)
           triangle(a, c, d, normal)
+          const cls = wallOnOutline(p, q) ? classify(normal) : 0
+          edgeClasses?.push(cls, cls)
         })
       }
     }
@@ -209,18 +233,131 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
 }
 
 /**
+ * Classifies a world normal into the panel's faces: 0 when it looks along
+ * the thickness (a cap — or a joint's raw wall, when the caller knows
+ * better), 1..4 for the panel edge it faces, per `EDGE_DIRS`.
+ */
+function edgeClassifier(panel: ShapeFields): (n: number[]) => number {
+  const u = axisOf(panel.normal, 'length')
+  const v = axisOf(panel.normal, 'width')
+  const w = axisOf(panel.normal, 'thickness')
+  const dirs = EDGE_DIRS.map(([du, dv]) => {
+    const d = [0, 0, 0]
+    if (du !== 0) d[u] = du
+    if (dv !== 0) d[v] = dv
+    return d
+  })
+  return (n) => {
+    if (Math.abs(n[w]) > 0.999) return 0
+    let best = -2
+    let bestEdge = 1
+    for (let e = 0; e < 4; e++) {
+      const score = n[u] * dirs[e][u] + n[v] * dirs[e][v]
+      if (score > best) {
+        best = score
+        bestEdge = e + 1
+      }
+    }
+    return bestEdge
+  }
+}
+
+/** Every triangle's class, read off the first vertex's normal — the box and
+ *  the extrusion carry flat per-vertex normals, so every vertex of a face
+ *  agrees. */
+function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
+  const classify = edgeClassifier(panel)
+  const normal = geometry.getAttribute('normal')
+  const index = geometry.getIndex()
+  const count = (index ? index.count : normal.count) / 3
+  const classes: number[] = []
+  for (let t = 0; t < count; t++) {
+    const i = index ? index.getX(t * 3) : t * 3
+    classes.push(classify([normal.getX(i), normal.getY(i), normal.getZ(i)]))
+  }
+  return classes
+}
+
+/**
+ * Regroups a geometry's triangles into five material groups — 0 the faces,
+ * 1..4 the panel's edges — rewriting the index (or the attributes, for the
+ * unindexed diced shape) so each group is one contiguous run. BoxGeometry's
+ * six groups and the extrusion's two are replaced wholesale: the mesh takes
+ * a five-material array, the face look plus one per edge. Returns the class
+ * of every vertex, for the UV pass.
+ */
+function groupByEdge(geometry: BufferGeometry, classes: number[]): Uint8Array {
+  const index = geometry.getIndex()
+  const position = geometry.getAttribute('position')
+  const buckets: number[][] = [[], [], [], [], []]
+  for (let t = 0; t < classes.length; t++) {
+    for (let k = 0; k < 3; k++) {
+      buckets[classes[t]].push(index ? index.getX(t * 3 + k) : t * 3 + k)
+    }
+  }
+  geometry.clearGroups()
+  const vertexClasses = new Uint8Array(position.count)
+  let start = 0
+  if (index) {
+    const order: number[] = []
+    buckets.forEach((bucket, material) => {
+      if (bucket.length === 0) return
+      order.push(...bucket)
+      geometry.addGroup(start, bucket.length, material)
+      for (const vi of bucket) vertexClasses[vi] = material
+      start += bucket.length
+    })
+    geometry.setIndex(order)
+  } else {
+    const normal = geometry.getAttribute('normal') as BufferAttribute
+    const newPos = new Float32Array(position.array.length)
+    const newNor = new Float32Array(normal.array.length)
+    let write = 0
+    buckets.forEach((bucket, material) => {
+      if (bucket.length === 0) return
+      for (const vi of bucket) {
+        newPos.set(position.array.subarray(vi * 3, vi * 3 + 3), write * 3)
+        newNor.set(normal.array.subarray(vi * 3, vi * 3 + 3), write * 3)
+        vertexClasses[write] = material
+        write++
+      }
+      geometry.addGroup(start, bucket.length, material)
+      start += bucket.length
+    })
+    geometry.setAttribute('position', new BufferAttribute(newPos, 3))
+    geometry.setAttribute('normal', new BufferAttribute(newNor, 3))
+  }
+  return vertexClasses
+}
+
+/** How a panel's edges are to be drawn, from the caller that knows the
+ *  design (see `PanelMesh`). */
+export interface PanelEdgeInfo {
+  /** Which of the four edges carry banding (`Panel.banding.edges`). */
+  bandEdges?: readonly boolean[]
+  /** The material's raw-edge look; `'plies'` / `'chip'` texture the
+   *  unbanded edges' side faces. */
+  edgeLook?: EdgeLook
+}
+
+/**
  * The mesh geometry for any panel: the plain box, the rounded outline when it
  * has rounded corners, or the diced shape when it has cuts (`solid`, see
- * `cutPanelGeometry`) — with texture coordinates in metres that follow its
- * grain (see `applyPanelUVs`), so finishes lie the right way.
+ * `cutPanelGeometry`) — regrouped into a face material and one per edge,
+ * with texture coordinates in metres that follow its grain (see
+ * `applyPanelUVs`), so finishes lie the right way and a banded edge's stripe
+ * runs along its edge.
  */
 export function panelGeometry(
   panel: ShapeFields & Pick<Panel, 'id' | 'grain'>,
   solid?: Bounds[] | null,
+  edges?: PanelEdgeInfo,
 ): BufferGeometry {
+  let cutClasses: number[] | undefined
   const geometry = solid
-    ? cutPanelGeometry(panel, solid)
+    ? cutPanelGeometry(panel, solid, (cutClasses = []))
     : (roundedPanelGeometry(panel) ?? new BoxGeometry(...toMetres(panelBoxSize(panel as Panel))))
-  applyPanelUVs(geometry, panel)
+  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel))
+  applyPanelUVs(geometry, panel, { classes: vertexClasses, ...edges })
   return geometry
 }

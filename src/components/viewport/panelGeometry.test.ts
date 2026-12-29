@@ -4,7 +4,8 @@ import type { Panel } from '../../types/panel'
 import { localSolid, panelSolids } from '../../lib/cuts'
 import { setJoint, setThreeWay } from '../../lib/joints'
 import type { PanelPatch } from '../../lib/resize'
-import { cutPanelGeometry, roundedPanelGeometry } from './panelGeometry'
+import { EDGE_DIRS } from '../../lib/rounding'
+import { cutPanelGeometry, panelGeometry, roundedPanelGeometry } from './panelGeometry'
 
 const panel = (over: Partial<Panel>): Panel => ({
   id: 'p',
@@ -66,5 +67,81 @@ describe('cutPanelGeometry', () => {
     const solids = panelSolids(panels)
     const total = panels.reduce((v, p) => v + enclosed(cutPanelGeometry(p, localSolid(p, solids.get(p.id))!)), 0)
     expect(total).toBeCloseTo(40 * 40 * (700 + 500 + 500) - 2 * 40 ** 3, -1)
+  })
+
+  it('classes outline walls as edges, joint walls as faces', () => {
+    const side = panel({ id: 'side', normal: 'x', length: 300, width: 700, position: [0, 350, 150] })
+    const shelf = panel({ id: 'shelf', normal: 'y', length: 500, width: 300, position: [253, 300, 150] })
+    const panels = apply([side, shelf], setJoint(shelf, side, 'aIntoB'))
+    const classes: number[] = []
+    const geometry = cutPanelGeometry(panels[0], localSolid(panels[0], panelSolids(panels).get('side'))!, classes)
+    // One class per emitted triangle, and both kinds present: the caps and
+    // the groove's raw walls are faces; the outline is at least one edge.
+    expect(classes).toHaveLength(geometry.getAttribute('position').count / 3)
+    const kinds = new Set(classes)
+    expect(kinds.has(0)).toBe(true)
+    expect([...kinds].filter((k) => k > 0).length).toBeGreaterThan(0)
+    expect(Math.max(...classes)).toBeLessThanOrEqual(4)
+  })
+})
+
+describe('panelGeometry — edge groups', () => {
+  /** The vertex normal of a group's first triangle, in world axes. */
+  const groupNormal = (geometry: BufferGeometry, material: number): number[] => {
+    const group = geometry.groups.find((g) => g.materialIndex === material)!
+    const index = geometry.getIndex()!
+    const i = index.getX(group.start)
+    const n = geometry.getAttribute('normal')
+    return [n.getX(i), n.getY(i), n.getZ(i)]
+  }
+
+  it('regroups the box into a face and four edges', () => {
+    const geometry = panelGeometry(panel({}), null)
+    expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1, 2, 3, 4])
+    // Every triangle still drawn: the box's 36 indices, in five runs.
+    expect(geometry.groups.reduce((n, g) => n + g.count, 0)).toBe(36)
+    expect(geometry.getIndex()!.count).toBe(36)
+  })
+
+  it('puts each box side in its own edge group', () => {
+    // normal 'z': length along x, width along y. Edge *e*'s outward
+    // direction is EDGE_DIRS[e] read on (x, y).
+    const geometry = panelGeometry(panel({}), null)
+    for (let e = 0; e < 4; e++) {
+      const [du, dv] = EDGE_DIRS[e]
+      expect(groupNormal(geometry, e + 1)).toEqual([du, dv, 0])
+    }
+    // The face looks along the thickness.
+    expect(groupNormal(geometry, 0)).toEqual([0, 0, 1])
+  })
+
+  it('keeps the rounded extrusion to five groups too', () => {
+    const geometry = panelGeometry(panel({ corners: [50, 50, 50, 50] }), null)
+    expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1, 2, 3, 4])
+    // The extrusion is unindexed: regrouping rewrites the attributes, so
+    // the vertex count is what stays put.
+    const before = roundedPanelGeometry(panel({ corners: [50, 50, 50, 50] }))!
+    expect(geometry.getAttribute('position').count).toBe(before.getAttribute('position').count)
+  })
+
+  it('strip-maps a banded edge: v across the thickness in [0, 1]', () => {
+    const geometry = panelGeometry(panel({}), null, { bandEdges: [true, false, false, false] })
+    const uv = geometry.getAttribute('uv')
+    const index = geometry.getIndex()!
+    const inGroup = (material: number) => {
+      const g = geometry.groups.find((x) => x.materialIndex === material)!
+      const verts: number[] = []
+      for (let i = g.start; i < g.start + g.count; i++) verts.push(index.getX(i))
+      return verts
+    }
+    // The banded edge (edge 0, along y... EDGE_DIRS[0] = (0, −1): u runs
+    // along y) spans the thickness exactly: v ∈ {0, 1}, u in metres.
+    const band = inGroup(1).map((v) => uv.getY(v))
+    expect(Math.min(...band)).toBeCloseTo(0)
+    expect(Math.max(...band)).toBeCloseTo(1)
+    // An unbanded edge keeps the old metre-based mapping: its v runs along
+    // the thickness in metres — a 0.018 m span here, not the normalised one.
+    const plain = inGroup(2).map((v) => uv.getY(v))
+    expect(Math.max(...plain) - Math.min(...plain)).toBeCloseTo(0.018, 6)
   })
 })
