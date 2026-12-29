@@ -80,6 +80,10 @@ export const FINISHES: FinishInfo[] = [
       { id: 'cherry', label: 'Cherry', natural: '#693918', photo: { metres: 0.8, relief: 0.5, gloss: 0.481 } },
       { id: 'walnut', label: 'Walnut', natural: '#42352f', photo: { metres: 0.8, relief: 0.6, gloss: 0.543 } },
       { id: 'pine', label: 'Pine', natural: '#b07340', photo: { metres: 0.8, gloss: 0.482, turned: true } },
+      // Melamine decors from the board supplier (Darel), not wood species:
+      // one repeat covers a full 2800 mm board so a seam lands off the panel.
+      { id: 'h3043', label: 'Eucalipt Maro Inchis (H3043)', natural: '#261916', photo: { metres: 2.8, turned: true } },
+      { id: 'h1732', label: 'Mesteacan Nisip (H1732)', natural: '#e8d0b0', photo: { metres: 2.8, turned: true } },
     ],
     palette: [
       { name: 'Whitewash', color: '#e6ddcd' },
