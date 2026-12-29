@@ -1,5 +1,7 @@
 import type { Panel } from '../types/panel'
-import { panelBoxSize } from './geometry'
+import { axisField, panelBoxSize } from './geometry'
+import { findBandingMaterial, type BandingMaterial } from './banding'
+import { EDGE_DIRS } from './rounding'
 import {
   JOINT_TOL,
   boundsFromCentre,
@@ -33,8 +35,11 @@ function withThinAxis(b: Bounds): ThinBounds {
  *               the same snap, not worth distinguishing and prone to flicker).
  *  - `middle` — our nearest face or centre lands on the neighbour's centre line;
  *               handy for roughing in a rabbet or dado.
+ *  - `glue`   — our face lands on a banded neighbour's glue line: the
+ *               band/face boundary, `band / 2` inside the finished face —
+ *               a raw edge settling there keeps the band's roundover clear.
  */
-export type SnapKind = 'butt' | 'middle'
+export type SnapKind = 'butt' | 'middle' | 'glue'
 
 /** The winning snap on one axis: the correction (mm) to add to the raw delta,
  *  plus every target line that same correction lands on. When a panel goes flush
@@ -78,6 +83,32 @@ export interface SnapHint {
 }
 
 /**
+ * The glue-line planes a banded neighbour offers along `axis`: the band/face
+ * boundary — the roundover's tangent, `band / 2` inside each finished face a
+ * banded edge stands on. Each edge's outward direction (see `EDGE_DIRS`)
+ * decides which face it stands on; only edges facing along `axis` offer a
+ * plane.
+ */
+function gluePlanes(panel: Panel, b: Bounds, bandingMaterials: BandingMaterial[], axis: 0 | 1 | 2): number[] {
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
+  if (!band || !panel.banding) return []
+  const r = band.thickness / 2
+  const uAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'length')!
+  const vAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'width')!
+  const planes: number[] = []
+  panel.banding.edges.forEach((banded, i) => {
+    if (!banded) return
+    const [du, dv] = EDGE_DIRS[i]
+    const out = [0, 0, 0]
+    if (du !== 0) out[uAxis] = du
+    if (dv !== 0) out[vAxis] = dv
+    if (out[axis] === 1) planes.push(b.max[axis] - r)
+    else if (out[axis] === -1) planes.push(b.min[axis] + r)
+  })
+  return planes
+}
+
+/**
  * Turn a snapped target into the viewport marker for it: the guide sits on the
  * snapped plane, and on the other two axes spans the contact rectangle — so it
  * marks only the patch where the faces actually meet, not the whole face.
@@ -114,13 +145,16 @@ export function snapHintFromTarget(axis: 0 | 1 | 2, target: SnapHitTarget, label
  * in rabbets/dados — either face landing on the neighbour's centre line.
  *
  * `members` carries each panel plus its *proposed* centre (raw delta already
- * applied). Returns a per-axis correction to add on top of the raw delta (0 on
- * axes with no nearby target) plus the winning snap on each axis for display.
+ * applied). `bandingMaterials` is the design's banding list, so a banded
+ * neighbour can offer its glue lines. Returns a per-axis correction to add on
+ * top of the raw delta (0 on axes with no nearby target) plus the winning snap
+ * on each axis for display.
  */
 export function snapGroupDelta(
   members: { panel: Panel; position: [number, number, number] }[],
   others: Panel[],
   threshold: number,
+  bandingMaterials: BandingMaterial[] = [],
 ): GroupSnap {
   const neighbours = others.map((p) => withThinAxis(panelBounds(p)))
   const correction: [number, number, number] = [0, 0, 0]
@@ -139,13 +173,14 @@ export function snapGroupDelta(
     // Middle stays available while overlapping, so co-centring parallel faces
     // works. Nearest correction wins; every target sharing it is highlighted.
     const cands: (SnapHitTarget & { corr: number })[] = []
+    const gluePerNeighbour = neighbours.map((n, i) => gluePlanes(others[i], n, bandingMaterials, axis as 0 | 1 | 2))
 
     for (const m of members) {
       const mBounds = boundsFromCentre(m.position, panelBoxSize(m.panel))
       const centre = m.position[axis]
       const min = mBounds.min[axis]
       const max = mBounds.max[axis]
-      for (const n of neighbours) {
+      for (const [ni, n] of neighbours.entries()) {
         // Only snap this axis if the two panels actually overlap on the *other*
         // two axes — i.e. their faces could really meet here. Without this a
         // panel passing a distant block in a different plane would snap to it in
@@ -167,6 +202,15 @@ export function snapGroupDelta(
         } else {
           at(nMax - min, nMax, 'butt') // our min butts their max
           at(nMin - max, nMin, 'butt') // our max butts their min
+        }
+
+        // A banded neighbour's glue lines — the band/face boundary, each
+        // `band / 2` inside a finished face its band stands on. Offered
+        // whether or not we overlap: a raw edge slid in past the band's outer
+        // face settles on the boundary instead of over the roundover.
+        for (const plane of gluePerNeighbour[ni]) {
+          at(plane - min, plane, 'glue')
+          at(plane - max, plane, 'glue')
         }
 
         // The neighbour's centre line, offered as a peer of its faces exactly

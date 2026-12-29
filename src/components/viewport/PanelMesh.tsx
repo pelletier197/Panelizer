@@ -192,14 +192,14 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
     ]
     axisRef.current = singleAxis(raw)
 
-    const { panels, selectedIds } = useDesignStore.getState()
+    const { panels, selectedIds, bandingMaterials } = useDesignStore.getState()
     const byId = new Map(panels.map((p) => [p.id, p]))
     const proposed = start.map((s) => ({
       panel: byId.get(s.id)!,
       position: [s.position[0] + raw[0], s.position[1] + raw[1], s.position[2] + raw[2]] as Vec3,
     }))
     const others = panels.filter((p) => !selectedIds.includes(p.id))
-    const { correction: corr, snaps } = snapGroupDelta(proposed, others, SNAP_THRESHOLD_MM)
+    const { correction: corr, snaps } = snapGroupDelta(proposed, others, SNAP_THRESHOLD_MM, bandingMaterials)
     const active = axisRef.current
     // A snap counts only on axes the drag is actually moving: the locked axis
     // for a single-axis gizmo drag, or (for a plane drag) any axis that has
