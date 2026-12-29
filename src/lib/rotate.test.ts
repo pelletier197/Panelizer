@@ -154,6 +154,41 @@ describe('rotatePanels — corner radii', () => {
   })
 })
 
+describe('rotatePanels — edge banding', () => {
+  const band = (edges: [boolean, boolean, boolean, boolean]) => ({ materialId: 'b', edges })
+
+  it('moves a flag to the edge the turn takes it to', () => {
+    // A shelf's edge 0 faces −Z. A +90° turn about Y takes (x, z) to
+    // (z, −x), so −Z ends up as −X — edge 3's direction.
+    const p = panel({ banding: band([true, false, false, false]) })
+    const [{ patch }] = rotatePanels([p], 1, 1)
+    expect(patch.banding).toEqual(band([false, false, false, true]))
+  })
+
+  it('follows the edge when a turn stands the panel up', () => {
+    // About X, +90°: (y, z) to (−z, y). The shelf's −Z edge goes to +Y,
+    // which is edge 2 of the now-upright panel.
+    const p = panel({ banding: band([true, false, false, false]) })
+    const [{ patch }] = rotatePanels([p], 0, 1)
+    expect(patch.banding).toEqual(band([false, false, true, false]))
+  })
+
+  it('four quarter turns bring each flag home', () => {
+    for (const about of [0, 1, 2] as const) {
+      for (const dir of [1, -1] as const) {
+        let p = panel({ banding: band([true, false, true, false]) })
+        for (let i = 0; i < 4; i++) p = apply(p, rotatePanels([p], about, dir)[0].patch)
+        expect(p.banding!.edges).toEqual([true, false, true, false])
+      }
+    }
+  })
+
+  it('leaves an unbanded panel without banding', () => {
+    const [{ patch }] = rotatePanels([panel()], 0, 1)
+    expect(patch.banding).toBeUndefined()
+  })
+})
+
 describe('rotatePanels — lap cuts', () => {
   it('turn a lap half with the panel, so the same wood comes out', () => {
     // A half taken off the top (+Y); a quarter turn about Z (+X → +Y) takes

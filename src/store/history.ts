@@ -14,10 +14,12 @@ export const pickDesign = (s: Design): Design => ({
   panels: s.panels,
   materials: s.materials,
   stocks: s.stocks,
+  bandingMaterials: s.bandingMaterials,
   unit: s.unit,
   precision: s.precision,
   kerf: s.kerf,
   margin: s.margin,
+  bandingMilling: s.bandingMilling,
   cutStyle: s.cutStyle,
 })
 

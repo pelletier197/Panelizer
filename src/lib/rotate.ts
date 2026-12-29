@@ -2,7 +2,7 @@ import type { Axis, Panel } from '../types/panel'
 import { axisField, panelBoxSize } from './geometry'
 import { unionBounds } from './framing'
 import type { PanelPatch } from './resize'
-import { CORNER_SIGNS } from './rounding'
+import { CORNER_SIGNS, EDGE_DIRS } from './rounding'
 
 type Vec3 = [number, number, number]
 type AxisIndex = 0 | 1 | 2
@@ -69,6 +69,34 @@ function turnCorners(
 }
 
 /**
+ * A panel's edge-banding flags after a quarter turn, the same way as its
+ * corners: each edge's outward direction is taken into world space, turned,
+ * and read back in the turned panel's face frame, so a flag stays on the same
+ * physical edge.
+ */
+function turnEdges(
+  panel: Panel,
+  newNormal: Axis,
+  about: AxisIndex,
+  dir: 1 | -1,
+): [boolean, boolean, boolean, boolean] {
+  const edges = panel.banding!.edges
+  const turned: [boolean, boolean, boolean, boolean] = [false, false, false, false]
+  EDGE_DIRS.forEach(([du, dv], e) => {
+    const world: Vec3 = [0, 0, 0]
+    world[axisOf(panel.normal, 'length')] = du
+    world[axisOf(panel.normal, 'width')] = dv
+    const after = turnPoint(world, [0, 0, 0], about, dir)
+    // A quarter turn lands an edge direction exactly on an axis direction —
+    // no sign() needed (and one component is always 0).
+    const nu = after[axisOf(newNormal, 'length')]
+    const nv = after[axisOf(newNormal, 'width')]
+    turned[EDGE_DIRS.findIndex(([u, v]) => u === nu && v === nv)] = edges[e]
+  })
+  return turned
+}
+
+/**
  * Turn panels a quarter turn about a world axis, as one rigid group pivoting on
  * the centre of their combined bounding box (a single panel turns in place).
  *
@@ -101,6 +129,7 @@ export function rotatePanels(panels: Panel[], about: AxisIndex, dir: 1 | -1): Pa
     }
 
     if (panel.corners) patch.corners = turnCorners(panel, normal, about, dir)
+    if (panel.banding) patch.banding = { materialId: panel.banding.materialId, edges: turnEdges(panel, normal, about, dir) }
 
     // A lap's half is a world direction: it turns with the panel.
     if (panel.cuts?.some((c) => c.half)) {

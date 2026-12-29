@@ -1,6 +1,7 @@
 import type { Panel } from '../types/panel'
 import type { Material } from './materials'
 import { findMaterial } from './materials'
+import { bandingMeters, cutSize, edgesKey, findBandingMaterial, transposeEdges, type BandingMaterial } from './banding'
 import { formatMeasurement, roundToUnitGrid, UNIT_SUFFIX, type Unit } from './units'
 import { cornerKey, cornerRadii, type CornerRadii } from './rounding'
 
@@ -18,6 +19,9 @@ export interface PartRow {
   /** Corner radii (mm) when the part is rounded, in the row's frame (length
    *  first). Absent for square-cornered parts. */
   corners?: CornerRadii
+  /** Edge banding when the part carries it: the band's name and thickness,
+   *  and how much band one part needs in metres. Absent for a raw edge. */
+  banding?: { name: string; thickness: number; metres: number }
 }
 
 /** Group panels that share the same size and material into countable rows.
@@ -25,25 +29,47 @@ export interface PartRow {
  *  400x600 panel are recognised as the same part. Sizes are compared at the
  *  document's display resolution (snapped to the unit grid): if two parts *read*
  *  as the same 13 1/2", they group — no sub-fraction mismatch keeps look-alike
- *  parts apart. The row reports those grid-snapped sizes.
+ *  parts apart. The row reports those grid-snapped sizes — the CUT sizes, so
+ *  a banded row lists what the saw actually sees (see `lib/banding.ts`).
  *
  *  Rounded corners are part of a part's identity, compared the way a board can
  *  be handled: turned end for end or flipped over, it's the same part (see
- *  `cornerKey`). */
-export function buildParts(panels: Panel[], materials: Material[], unit: Unit, precision: number): PartRow[] {
+ *  `cornerKey`). Banding is too: the banding material, the edge flags (canonically,
+ *  `edgesKey`) and the cut dimensions together decide the row. */
+export function buildParts(
+  panels: Panel[],
+  materials: Material[],
+  bandingMaterials: BandingMaterial[],
+  unit: Unit,
+  precision: number,
+  bandingMilling: number,
+): PartRow[] {
   const rows = new Map<string, PartRow>()
   const grid = (mm: number) => roundToUnitGrid(mm, unit, precision)
 
   for (const panel of panels) {
-    const [length, width] = [grid(panel.length), grid(panel.width)].sort((a, b) => b - a)
+    const band = findBandingMaterial(bandingMaterials, panel.banding)
+    // The row reports the cut order: the band's thickness comes off the edges
+    // it runs along (see `cutSize`).
+    const cut = cutSize(panel, band, bandingMilling)
+    const [length, width] = [grid(cut.length), grid(cut.width)].sort((a, b) => b - a)
     const thickness = grid(panel.thickness)
     const material = findMaterial(materials, panel.materialId)
     // Radii in the row's frame: if the width became the length, the face is
     // transposed, which swaps corners 1 and 3.
     const [r0, r1, r2, r3] = cornerRadii(panel).map(grid)
     const radii: CornerRadii = panel.width > panel.length ? [r0, r3, r2, r1] : [r0, r1, r2, r3]
+    // Edge flags transpose the same way the corners do.
+    const edges = panel.banding
+      ? panel.width > panel.length
+        ? transposeEdges(panel.banding.edges)
+        : panel.banding.edges
+      : undefined
     const rounded = radii.some((r) => r > 0)
-    const key = `${length}x${width}x${thickness}@${material.id}#${cornerKey(radii, length === width)}`
+    const key =
+      `${length}x${width}x${thickness}@${material.id}` +
+      `#${cornerKey(radii, length === width)}` +
+      `#${band?.id ?? '-'}/${edgesKey(edges, length === width)}`
 
     const row = rows.get(key)
     if (row) {
@@ -61,6 +87,13 @@ export function buildParts(panels: Panel[], materials: Material[], unit: Unit, p
         parts: [panel.name],
         ids: [panel.id],
         ...(rounded && { corners: radii }),
+        ...(band && {
+          banding: {
+            name: band.name,
+            thickness: band.thickness,
+            metres: bandingMeters(panel, band, bandingMilling) / 1000,
+          },
+        }),
       })
     }
   }
@@ -82,11 +115,23 @@ const csvText = (value: string): string => `"${value.replace(/"/g, '""')}"`
 
 /** Render the parts list as CSV text (dimensions in `unit`), ready to paste
  *  into a spreadsheet. Inch fractions are quoted so the "/" survives the CSV.
- *  Corner radii go last, in corner order (see `lib/rounding`), blank for a
- *  square-cornered part. */
+ *  Corner radii go next, in corner order (see `lib/rounding`), blank for a
+ *  square-cornered part; the banding columns close the row, blank for a part
+ *  with no band. */
 export function partsToCsv(rows: PartRow[], unit: Unit): string {
   const u = UNIT_SUFFIX[unit]
-  const header = ['Qty', 'Part', `Length (${u})`, `Width (${u})`, `Thickness (${u})`, 'Material', `Corner radii (${u})`]
+  const header = [
+    'Qty',
+    'Part',
+    `Length (${u})`,
+    `Width (${u})`,
+    `Thickness (${u})`,
+    'Material',
+    `Corner radii (${u})`,
+    'Banding',
+    `Band thickness (${u})`,
+    'Banding (m)',
+  ]
   const lines = rows.map((r) =>
     [
       r.quantity,
@@ -96,6 +141,9 @@ export function partsToCsv(rows: PartRow[], unit: Unit): string {
       csvText(formatMeasurement(r.thickness, unit)),
       csvText(r.material),
       csvText(r.corners ? r.corners.map((c) => formatMeasurement(c, unit)).join(' / ') : ''),
+      csvText(r.banding?.name ?? ''),
+      csvText(r.banding ? formatMeasurement(r.banding.thickness, unit) : ''),
+      csvText(r.banding ? String(Math.round(r.banding.metres * 1000) / 1000) : ''),
     ].join(','),
   )
   return [header.join(','), ...lines].join('\n')

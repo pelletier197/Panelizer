@@ -28,12 +28,17 @@ const TXT = 'px-1.5 py-1.5 text-left'
 export function PartsPanel() {
   const panels = useDesignStore((s) => s.panels)
   const materials = useDesignStore((s) => s.materials)
+  const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   const unit = useDesignStore((s) => s.unit)
   const selectedIds = useDesignStore((s) => s.selectedIds)
   const selectInBox = useDesignStore((s) => s.selectInBox)
   const setHidden = useDesignStore((s) => s.setHidden)
   const precision = useDesignStore((s) => s.precision)
-  const rows = useMemo(() => buildParts(panels, materials, unit, precision), [panels, materials, unit, precision])
+  const bandingMilling = useDesignStore((s) => s.bandingMilling)
+  const rows = useMemo(
+    () => buildParts(panels, materials, bandingMaterials, unit, precision, bandingMilling),
+    [panels, materials, bandingMaterials, unit, precision, bandingMilling],
+  )
   const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
