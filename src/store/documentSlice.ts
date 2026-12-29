@@ -4,15 +4,22 @@ import type { Unit } from '../lib/units'
 import type { CutStyle } from '../lib/nesting'
 import { repairPrecision } from '../lib/repair'
 import { createMaterial } from '../lib/materials'
+import { createBandingMaterial } from '../lib/banding'
+import type { BandingMaterial } from '../lib/banding'
 import { createStock } from '../lib/stock'
 import type { Slice } from './types'
 
-/** Everything in the design but its panels: materials, sheet stock, units and
- *  cutlist settings, and the project's name. Each change is one undo step. */
+/** Everything in the design but its panels: materials, banding materials,
+ *  sheet stock, units and cutlist settings, and the project's name. Each
+ *  change is one undo step. */
 export interface DocumentSlice {
   addMaterial: () => void
   updateMaterial: (id: string, patch: Partial<Material>) => void
   removeMaterial: (id: string) => void
+
+  addBandingMaterial: () => void
+  updateBandingMaterial: (id: string, patch: Partial<BandingMaterial>) => void
+  removeBandingMaterial: (id: string) => void
 
   addStock: (materialId: string, thickness?: number) => void
   updateStock: (id: string, patch: Partial<Stock>) => void
@@ -31,6 +38,7 @@ export interface DocumentSlice {
   fixPrecision: () => void
   setKerf: (mm: number) => void
   setMargin: (mm: number) => void
+  setBandingMilling: (mm: number) => void
   setCutStyle: (style: CutStyle) => void
   /** Rename the project (one undo step, like any other edit). */
   setName: (name: string) => void
@@ -57,6 +65,30 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
       materials: remaining,
       panels: get().panels.map(remap),
       stocks: get().stocks.map(remap),
+    })
+  },
+
+  addBandingMaterial: () => {
+    commit({ bandingMaterials: [...get().bandingMaterials, createBandingMaterial(get().bandingMaterials.length)] })
+  },
+
+  updateBandingMaterial: (id, patch) => {
+    commit({ bandingMaterials: get().bandingMaterials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
+  },
+
+  // The list may empty out — unlike materials, nothing needs one to exist.
+  // Panels that carried the removed one fall back to the first remaining band;
+  // with none left they go back to raw square edges.
+  removeBandingMaterial: (id) => {
+    const remaining = get().bandingMaterials.filter((m) => m.id !== id)
+    const fallback = remaining[0]?.id
+    commit({
+      bandingMaterials: remaining,
+      panels: get().panels.map((p) =>
+        p.banding?.materialId === id
+          ? { ...p, banding: fallback ? { ...p.banding, materialId: fallback } : undefined }
+          : p,
+      ),
     })
   },
 
@@ -91,6 +123,7 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
   },
   setKerf: (kerf) => commit({ kerf: Math.max(0, kerf) }),
   setMargin: (margin) => commit({ margin: Math.max(0, margin) }),
+  setBandingMilling: (bandingMilling) => commit({ bandingMilling: Math.max(0, bandingMilling) }),
   setCutStyle: (cutStyle) => commit({ cutStyle }),
 
   setName: (name) => commit({ name }),

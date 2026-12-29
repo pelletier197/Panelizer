@@ -1,5 +1,15 @@
 import { isFinish, isHexColor, variantOf, type Finish } from './finishes'
 
+/** How a material's edges look where no band covers them: `'same'` keeps the
+ *  face's look (solid wood, painted board), `'plies'` draws striations across
+ *  the thickness (plywood), `'chip'` a speckle of pressed wood (PAL /
+ *  melamine-faced chipboard — the shop's 16 mm and 18 mm boards). Absent
+ *  means `'same'`; it is the material's own declaration, never inferred from
+ *  the finish — a painted solid board's edges are painted, not striped. */
+export type EdgeLook = 'same' | 'plies' | 'chip'
+
+const EDGE_LOOKS: readonly string[] = ['same', 'plies', 'chip']
+
 /** A user-defined material: a name, and how it looks — a colour, and
  *  optionally a finish with a pattern (see `lib/finishes.ts`). Thickness is a
  *  property of the individual panel, not the material. */
@@ -12,6 +22,8 @@ export interface Material {
   finish?: Finish
   /** The pattern within the finish (`oak`, `marble`…); absent means its first. */
   variant?: string
+  /** How the raw edges look; absent means `'same'` (see `EdgeLook`). */
+  edgeLook?: EdgeLook
 }
 
 /** Colours new materials cycle through, so each new one reads apart. */
@@ -45,6 +57,9 @@ export function sanitizeMaterial(value: unknown, index: number): Material | null
     const variant = variantOf(m.finish, typeof m.variant === 'string' ? m.variant : undefined)
     if (variant) material.variant = variant.id
   }
+  if (typeof m.edgeLook === 'string' && EDGE_LOOKS.includes(m.edgeLook)) {
+    material.edgeLook = m.edgeLook as EdgeLook
+  }
   return material
 }
 
@@ -53,6 +68,7 @@ export const DEFAULT_MATERIAL: Material = {
   id: 'plywood',
   name: 'Plywood',
   color: MATERIAL_COLORS[0],
+  edgeLook: 'plies',
 }
 
 export const defaultMaterials = (): Material[] => [{ ...DEFAULT_MATERIAL }]

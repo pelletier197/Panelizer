@@ -230,6 +230,19 @@ describe('parse — materials', () => {
     expect(m).toMatchObject({ finish: 'wood', variant: 'oak' })
   })
 
+  it('keeps a known edge look, and drops anything else', () => {
+    const materials = parse(
+      withMaterials([
+        { id: 'a', name: 'Ply', color: '#d9b380', edgeLook: 'plies' },
+        { id: 'b', name: 'PAL', color: '#d9b380', edgeLook: 'chip' },
+        { id: 'c', name: 'Oak', color: '#d9b380', edgeLook: 'grain' },
+      ]),
+    ).materials
+    expect(materials[0].edgeLook).toBe('plies')
+    expect(materials[1].edgeLook).toBe('chip')
+    expect(materials[2].edgeLook).toBeUndefined()
+  })
+
   it("falls back to the finish's first variant for an unknown one, and to paint for an unknown finish", () => {
     const [wood, unknown] = parse(
       withMaterials([

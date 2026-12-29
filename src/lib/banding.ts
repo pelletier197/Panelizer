@@ -67,6 +67,18 @@ export function sanitizeBandingMaterial(value: unknown, index: number): BandingM
   return band
 }
 
+/** A fresh banding material: the same cycling colour as materials, 2 mm thick
+ *  — the plan's worked example, and the thickness the shop's solid ABS comes
+ *  in. Name and thickness are edited on the row it lands on. */
+export function createBandingMaterial(existingCount: number): BandingMaterial {
+  return {
+    id: crypto.randomUUID(),
+    name: 'New banding',
+    color: MATERIAL_COLORS[existingCount % MATERIAL_COLORS.length],
+    thickness: 2,
+  }
+}
+
 /** The banding material a panel's `banding` points at, or null when it carries
  *  no banding (or the list doesn't know its material). */
 export function findBandingMaterial(

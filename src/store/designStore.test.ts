@@ -217,6 +217,29 @@ describe('history', () => {
     store().removeMaterial('mdf')
     expect(byId('a').materialId).toBe('plywood')
   })
+
+  it('removing a banding material remaps its panels, and the last one leaves them raw', () => {
+    useDesignStore.setState({
+      bandingMaterials: [
+        { id: 'abs2', name: 'Cant ABS 2 mm', color: '#c99f63', thickness: 2 },
+        { id: 'abs04', name: 'Cant ABS 0.4 mm', color: '#9aa0ab', thickness: 0.4 },
+      ],
+    })
+    store().updatePanel('a', { banding: { materialId: 'abs2', edges: [true, true, true, true] } })
+    store().removeBandingMaterial('abs2')
+    expect(byId('a').banding?.materialId).toBe('abs04')
+    store().removeBandingMaterial('abs04')
+    expect(byId('a').banding).toBeUndefined()
+  })
+
+  it('adds a banding material at 2 mm and updates it', () => {
+    store().addBandingMaterial()
+    const added = store().bandingMaterials.at(-1)!
+    expect(added.name).toBe('New banding')
+    expect(added.thickness).toBe(2)
+    store().updateBandingMaterial(added.id, { thickness: 0.4, name: 'Foil' })
+    expect(store().bandingMaterials.at(-1)).toMatchObject({ name: 'Foil', thickness: 0.4 })
+  })
 })
 
 describe('autosave', () => {

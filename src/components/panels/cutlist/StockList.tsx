@@ -25,8 +25,10 @@ export function StockList({ unit, precision }: { unit: Unit; precision: number }
   const stocks = useDesignStore((s) => s.stocks)
   const kerf = useDesignStore((s) => s.kerf)
   const margin = useDesignStore((s) => s.margin)
+  const bandingMilling = useDesignStore((s) => s.bandingMilling)
   const setKerf = useDesignStore((s) => s.setKerf)
   const setMargin = useDesignStore((s) => s.setMargin)
+  const setBandingMilling = useDesignStore((s) => s.setBandingMilling)
   const cutStyle = useDesignStore((s) => s.cutStyle)
   const setCutStyle = useDesignStore((s) => s.setCutStyle)
   const addStock = useDesignStore((s) => s.addStock)
@@ -48,6 +50,17 @@ export function StockList({ unit, precision }: { unit: Unit; precision: number }
             like 2.6 mm that a 1 mm (or 1/16") grid would round away. */}
         <MeasurementInput label="Kerf" value={kerf} unit={unit} precision={precision} min={0} onChange={setKerf} />
         <MeasurementInput label="Margin" value={margin} unit={unit} precision={precision} min={0} onChange={setMargin} />
+        {/* Not the saw's kerf: the factory's chip-free pass around each glued
+            edge. Only a band thicker than this is compensated for. */}
+        <MeasurementInput
+          label="Edge banding milling"
+          value={bandingMilling}
+          unit={unit}
+          precision={precision}
+          min={0}
+          description="The chip-free glue-area pass the factory's edge-bander leaves around the perimeter. A band thicker than this stands proud and gets trimmed flush, so the cut order loses band − milling per banded edge; a thinner tape's few tenths stay on the edge and nothing is compensated."
+          onChange={setBandingMilling}
+        />
 
         <div className="mt-2.5">
           <MenuChoices<CutStyle>

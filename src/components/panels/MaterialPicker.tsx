@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { cssHsl, hexToHsl, hslToHex, type Hsl } from '../../lib/color'
 import { FINISHES, finishInfo, isHexColor, variantOf, type Finish } from '../../lib/finishes'
-import type { Material } from '../../lib/materials'
+import type { EdgeLook, Material } from '../../lib/materials'
 import { MenuChoices, MenuLabel } from '../ui/Menu'
 import { cx } from '../ui/cx'
 import { swatchStyle } from '../ui/swatchStyle'
 import { usePhotos } from '../viewport/photos'
+
+/** The three edge looks a material can declare (see `Material.edgeLook`). */
+const EDGE_LOOK_OPTIONS: { value: EdgeLook; label: string }[] = [
+  { value: 'same', label: 'Same' },
+  { value: 'plies', label: 'Plies' },
+  { value: 'chip', label: 'Chip' },
+]
 
 /**
  * How a material looks, chosen the way you'd choose it in a shop: a finish,
@@ -20,6 +27,7 @@ export function MaterialPicker({
   onChange,
   recent,
   remember,
+  showEdgeLook,
 }: {
   material: Material
   onChange: (patch: Partial<Material>) => void
@@ -28,6 +36,10 @@ export function MaterialPicker({
   /** Add a custom colour to them. Kept by the caller, which outlives the
    *  picker: the picker hands its colour over as it closes. */
   remember: (color: string) => void
+  /** Offer the edge-look choice (plies / chip / same). Only panel materials
+   *  carry one — a banded edge is covered by the band, so the banding picker
+   *  leaves it out. */
+  showEdgeLook?: boolean
 }) {
   const info = finishInfo(material.finish)
   const variant = variantOf(material.finish, material.variant)
@@ -94,6 +106,17 @@ export function MaterialPicker({
               </button>
             ))}
           </div>
+        </>
+      )}
+
+      {showEdgeLook && (
+        <>
+          <MenuLabel>Edges</MenuLabel>
+          <MenuChoices
+            options={EDGE_LOOK_OPTIONS}
+            value={material.edgeLook ?? 'same'}
+            onChange={(edgeLook) => onChange({ edgeLook })}
+          />
         </>
       )}
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Panel } from '../../types/panel'
 import { buildParts, partsToCsv } from '../../lib/parts'
+import { totalBandingMeters } from '../../lib/banding'
 import { formatMeasurement, UNIT_SUFFIX, type Unit } from '../../lib/units'
 import { useDesignStore } from '../../store/designStore'
 import { useTooltip } from '../ui/useTooltip'
@@ -40,6 +41,7 @@ export function PartsPanel() {
     [panels, materials, bandingMaterials, unit, precision, bandingMilling],
   )
   const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
+  const totalMetres = totalBandingMeters(rows)
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggleExpanded = (key: string) =>
@@ -90,6 +92,7 @@ export function PartsPanel() {
             <col className="w-[6.5rem]" />
             <col className="w-14" />
             <col className="w-24" />
+            <col className="w-20" />
           </colgroup>
           <thead>
             <tr className="label-micro border-b border-edge-strong">
@@ -105,6 +108,7 @@ export function PartsPanel() {
               <th className={NUM}>Size</th>
               <th className={NUM}>Thick.</th>
               <th className={TXT}>Material</th>
+              <th className={TXT}>Banding</th>
             </tr>
           </thead>
           <tbody>
@@ -150,6 +154,7 @@ export function PartsPanel() {
 
       <p className="text-micro mt-2 mb-0 text-ink-faint">
         {plural(panels.length, 'panel')} · {plural(rows.length, 'unique part')} · dimensions in {UNIT_SUFFIX[unit]}
+        {totalMetres > 0 && <> · {totalMetres.toFixed(2)} m of banding</>}
       </p>
     </Section>
   )
@@ -259,6 +264,18 @@ function GroupRow({
           </span>
           {tip.node}
         </td>
+        <td className={cx(TXT, 'overflow-hidden')}>
+          {row.banding ? (
+            <span
+              className="block truncate text-ink-dim"
+              title={`${row.banding.name} · ${formatMeasurement(row.banding.thickness, unit)} thick · ${row.banding.metres.toFixed(2)} m per part`}
+            >
+              {row.banding.name}
+            </span>
+          ) : (
+            <span className="text-ink-faint">—</span>
+          )}
+        </td>
       </tr>
       {children}
     </>
@@ -308,7 +325,7 @@ function ChildRow({
           <span className="truncate">{name}</span>
         </span>
       </td>
-      <td />
+      <td colSpan={2} />
     </tr>
   )
 }
