@@ -59,18 +59,18 @@ describe('buildParts', () => {
     expect(rows).toHaveLength(2)
   })
 
-  it('groups look-alike sizes that read the same at document precision', () => {
-    // 600 and 600.3 both read as 600mm, so they must group.
-    const rows = buildParts([panel({ length: 600 }), panel({ length: 600.3 })], MATERIALS, [], 'mm', 16, DEFAULT_BANDING_MILLING)
+  it('groups look-alike sizes that read the same at a tenth', () => {
+    // 600 and 600.04 both read as 600mm, so they must group.
+    const rows = buildParts([panel({ length: 600 }), panel({ length: 600.04 })], MATERIALS, [], 'mm', 16, DEFAULT_BANDING_MILLING)
     expect(rows).toHaveLength(1)
     expect(rows[0].quantity).toBe(2)
     expect(rows[0].length).toBe(600)
   })
 
-  it('reports the grid-snapped size, not the raw float', () => {
-    const rows = buildParts([panel({ length: 600.4, width: 399.6 })], MATERIALS, [], 'mm', 16, DEFAULT_BANDING_MILLING)
-    expect(rows[0].length).toBe(600)
-    expect(rows[0].width).toBe(400)
+  it('reports the tenth-snapped size, not the raw float', () => {
+    const rows = buildParts([panel({ length: 600.44, width: 399.64 })], MATERIALS, [], 'mm', 16, DEFAULT_BANDING_MILLING)
+    expect(rows[0].length).toBe(600.4)
+    expect(rows[0].width).toBe(399.6)
   })
 
   it('carries material name and colour onto the row', () => {
@@ -223,6 +223,21 @@ describe('buildParts — edge banding', () => {
     expect(rows[0].length).toBe(97)
     expect(rows[0].width).toBe(47)
     expect(rows[0].banding).toEqual({ name: 'Cant ABS 2 mm', thickness: 2, metres: 0.288 })
+  })
+
+  it('keeps a tenth that banding shaves off', () => {
+    // 500×100 finished, a 2 mm band on one long edge: the width loses
+    // band − milling (1.5 mm) → 98.5; the old 1 mm grid rounded it to 99.
+    const rows = buildParts(
+      [panel({ length: 500, width: 100, banding: { materialId: 'abs2', edges: [true, false, false, false] } })],
+      MATERIALS,
+      [BAND],
+      'mm',
+      16,
+      DEFAULT_BANDING_MILLING,
+    )
+    expect(rows[0].length).toBe(500)
+    expect(rows[0].width).toBe(98.5)
   })
 
   it('keeps an unbanded and a banded part of the same size apart', () => {

@@ -45,7 +45,11 @@ export function buildParts(
   bandingMilling: number,
 ): PartRow[] {
   const rows = new Map<string, PartRow>()
-  const grid = (mm: number) => roundToUnitGrid(mm, unit, precision)
+  // Cut sizes report to a tenth of a millimetre: banding shaves fractional
+  // amounts (a 2 mm band against a 0.5 mm milling leaves 98.5 in a 100), and
+  // the 1 mm grid would round that to 99. Imperial keeps its fraction grid.
+  const grid = (mm: number) =>
+    unit === 'inch' ? roundToUnitGrid(mm, unit, precision) : Math.round(mm * 10) / 10
 
   for (const panel of panels) {
     const band = findBandingMaterial(bandingMaterials, panel.banding)
