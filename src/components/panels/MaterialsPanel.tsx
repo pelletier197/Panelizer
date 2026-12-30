@@ -10,6 +10,7 @@ import { swatchStyle } from '../ui/swatchStyle'
 import { usePhotos } from '../viewport/photos'
 import { usePersistentState } from '../../hooks/usePersistentState'
 import { isHexColor } from '../../lib/finishes'
+import { bandingCodes, materialCodes } from '../../lib/materialCodes'
 
 /** Custom colours picked lately, offered again in the picker; a UI
  *  preference, not part of any design. */
@@ -37,6 +38,10 @@ export function MaterialsPanel() {
   const setBandingMilling = useDesignStore((s) => s.setBandingMilling)
   const unit = useDesignStore((s) => s.unit)
   const precision = useDesignStore((s) => s.precision)
+  // The short display codes (see `lib/materialCodes`) — the same labels the
+  // parts table shows, so a code reads the same in both places.
+  const mCodes = materialCodes(materials)
+  const bCodes = bandingCodes(bandingMaterials)
   usePhotos() // swatches show the finish photo once it arrives
   const [recent, setRecent] = usePersistentState<string[]>(RECENT_KEY, [], reviveRecent)
   const remember = (color: string) =>
@@ -69,6 +74,8 @@ export function MaterialsPanel() {
                   />
                 )}
               </Menu>
+
+              <CodeChip code={mCodes.get(m.id)} title="Material code" />
 
               <input
                 type="text"
@@ -122,6 +129,8 @@ export function MaterialsPanel() {
                   )}
                 </Menu>
 
+                <CodeChip code={bCodes.get(b.id)} title="Banding code" />
+
                 <input
                   type="text"
                   className={CONTROL}
@@ -173,6 +182,16 @@ export function MaterialsPanel() {
         )}
       </Section>
     </>
+  )
+}
+
+/** A material's short display code (W1, B2…) beside its swatch, so the parts
+ *  table's codes can be traced back to their definitions. */
+function CodeChip({ code, title }: { code: string | undefined; title: string }) {
+  return (
+    <span className="w-6 shrink-0 text-right text-micro tabular-nums text-ink-dim" title={title}>
+      {code ?? '—'}
+    </span>
   )
 }
 

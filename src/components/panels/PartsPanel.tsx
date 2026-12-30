@@ -91,8 +91,8 @@ export function PartsPanel() {
             <col />
             <col className="w-[6.5rem]" />
             <col className="w-14" />
-            <col className="w-24" />
-            <col className="w-20" />
+            <col className="w-12" />
+            <col className="w-12" />
           </colgroup>
           <thead>
             <tr className="label-micro border-b border-edge-strong">
@@ -107,6 +107,9 @@ export function PartsPanel() {
                   export still carries them separately. */}
               <th className={NUM}>Size</th>
               <th className={NUM}>Thick.</th>
+              {/* Material and banding show their short codes (see
+                  `lib/materialCodes`); the full names ride as tooltips — a
+                  sidebar column never fit "Cant ABS 2mm Eucalipt Maro". */}
               <th className={TXT}>Material</th>
               <th className={TXT}>Banding</th>
             </tr>
@@ -258,19 +261,19 @@ function GroupRow({
         </td>
         <td className={NUM}>{fmt(row.thickness)}</td>
         <td className={cx(TXT, 'overflow-hidden')}>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5" title={row.material}>
             <Swatch color={row.color} />
-            <span className="truncate text-ink-dim">{row.material}</span>
+            <span className="truncate tabular-nums text-ink-dim">{row.materialCode}</span>
           </span>
           {tip.node}
         </td>
         <td className={cx(TXT, 'overflow-hidden')}>
           {row.banding ? (
             <span
-              className="block truncate text-ink-dim"
+              className="block truncate tabular-nums text-ink-dim"
               title={`${row.banding.name} · ${formatMeasurement(row.banding.thickness, unit)} thick · ${row.banding.metres.toFixed(2)} m per part`}
             >
-              {row.banding.name}
+              {row.banding.code}
             </span>
           ) : (
             <span className="text-ink-faint">—</span>

@@ -2,6 +2,7 @@ import type { Panel } from '../types/panel'
 import type { Material } from './materials'
 import { findMaterial } from './materials'
 import { bandingMeters, cutSize, edgesKey, findBandingMaterial, transposeEdges, type BandingMaterial } from './banding'
+import { bandingCodes, materialCodes } from './materialCodes'
 import { formatMeasurement, roundToUnitGrid, UNIT_SUFFIX, type Unit } from './units'
 import { cornerKey, cornerRadii, type CornerRadii } from './rounding'
 
@@ -11,6 +12,9 @@ export interface PartRow {
   width: number
   thickness: number
   material: string
+  /** The material's short display code (see `lib/materialCodes`) — what the
+   *  parts table shows; the full name rides beside it as a tooltip. */
+  materialCode: string
   color: string
   quantity: number
   parts: string[]
@@ -19,9 +23,10 @@ export interface PartRow {
   /** Corner radii (mm) when the part is rounded, in the row's frame (length
    *  first). Absent for square-cornered parts. */
   corners?: CornerRadii
-  /** Edge banding when the part carries it: the band's name and thickness,
-   *  and how much band one part needs in metres. Absent for a raw edge. */
-  banding?: { name: string; thickness: number; metres: number }
+  /** Edge banding when the part carries it: the band's code, name and
+   *  thickness, and how much band one part needs in metres. Absent for a raw
+   *  edge. */
+  banding?: { code: string; name: string; thickness: number; metres: number }
 }
 
 /** Group panels that share the same size and material into countable rows.
@@ -45,6 +50,8 @@ export function buildParts(
   bandingMilling: number,
 ): PartRow[] {
   const rows = new Map<string, PartRow>()
+  const mCodes = materialCodes(materials)
+  const bCodes = bandingCodes(bandingMaterials)
   // Cut sizes report to a tenth of a millimetre: banding shaves fractional
   // amounts (a 2 mm band against a 0.5 mm milling leaves 98.5 in a 100), and
   // the 1 mm grid would round that to 99. Imperial keeps its fraction grid.
@@ -86,6 +93,7 @@ export function buildParts(
         width,
         thickness,
         material: material.name,
+        materialCode: mCodes.get(material.id) ?? '—',
         color: material.color,
         quantity: 1,
         parts: [panel.name],
@@ -93,6 +101,7 @@ export function buildParts(
         ...(rounded && { corners: radii }),
         ...(band && {
           banding: {
+            code: bCodes.get(band.id) ?? '—',
             name: band.name,
             thickness: band.thickness,
             metres: bandingMeters(panel, band, bandingMilling) / 1000,

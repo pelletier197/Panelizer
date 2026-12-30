@@ -222,7 +222,8 @@ describe('buildParts — edge banding', () => {
     )
     expect(rows[0].length).toBe(97)
     expect(rows[0].width).toBe(47)
-    expect(rows[0].banding).toEqual({ name: 'Cant ABS 2 mm', thickness: 2, metres: 0.288 })
+    expect(rows[0].banding).toEqual({ code: 'B1', name: 'Cant ABS 2 mm', thickness: 2, metres: 0.288 })
+    expect(rows[0].materialCode).toBe('P1')
   })
 
   it("shaves with the panel's own band, not the first one defined", () => {
