@@ -18,7 +18,7 @@ import { SAME_PART, SAME_SQUARE_PART } from './rounding'
  * (shop-tested on cut drawers — a 0.4 tape against the 0.5 pass cuts at the
  * finished size, on its round increments); a leftover past the tolerance is
  * added back in full. A band glued by hand carries milling 0 and loses its
- * full width.
+ * full thickness.
  *
  * Edges follow the face's corner numbering (see `lib/rounding.ts`): edge *i*
  * runs from corner *i* to corner *i+1* (mod 4). Edges 0 and 2 run along the
@@ -43,7 +43,7 @@ export interface BandingMaterial {
    *  while it fits inside {@link BANDING_TOLERANCE}; a bigger leftover is
    *  added back to the cut. A factory band carries the supplier's pass
    *  (0.5 mm); a band glued by hand inherits none of it — set 0 and the cut
-   *  loses the band's full width. Absent means {@link DEFAULT_BANDING_MILLING}. */
+   *  loses the band's full thickness. Absent means {@link DEFAULT_BANDING_MILLING}. */
   milling?: number
   /** Absent means a flat colour, as materials had before finishes. */
   finish?: Finish
@@ -120,7 +120,7 @@ export function findBandingMaterial(
  * leftover (`milling − band`) stays on the edge while it fits inside the
  * shop's 0.2 mm tolerance and nothing is compensated; past it the cut takes
  * the whole difference back. A hand-glued band carries milling 0 and loses
- * its full width.
+ * its full thickness.
  */
 export function cutSize(
   panel: Pick<Panel, 'length' | 'width' | 'banding'>,

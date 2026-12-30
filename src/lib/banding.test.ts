@@ -70,7 +70,7 @@ describe('cutSize', () => {
     expect(cutSize(p, { ...BAND, milling: 1.999 })).toEqual({ length: 100 - 0.002, width: 50 - 0.002 })
   })
 
-  it('loses the full width of a hand-glued band', () => {
+  it('loses the full thickness of a hand-glued band', () => {
     // A hand-glued band inherits none of the factory's chip-free pass: its
     // milling is 0, so the cut loses the band's whole width on every banded
     // edge — a 0.4 tape on a 99.5 face cuts 99.2 × 98.7.

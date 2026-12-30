@@ -37,7 +37,7 @@ function withThinAxis(b: Bounds): ThinBounds {
  *               handy for roughing in a rabbet or dado.
  *  - `glue`   — our face lands on a banded neighbour's glue line: the
  *               band/face boundary, `band` inside the finished face —
- *               flush banding eats in by its full width, so a raw edge
+ *               flush banding eats in by its full thickness, so a raw edge
  *               settling there clears the band's ring.
  */
 export type SnapKind = 'butt' | 'middle' | 'glue'
@@ -85,7 +85,7 @@ export interface SnapHint {
 
 /**
  * The glue-line planes a banded neighbour offers along `axis`: the band/face
- * boundary — flush banding eats into the face by its full width, so the
+ * boundary — flush banding eats into the face by its full thickness, so the
  * boundary is `band` inside each finished face a banded edge stands on. Each
  * edge's outward direction (see `EDGE_DIRS`) decides which face it stands on;
  * only edges facing along `axis` offer a plane.

@@ -207,7 +207,7 @@ export function MaterialsPanel() {
                           stacked
                           label="Milling"
                           labelClassName="sr-only"
-                          description="Edge Band milling depth during the machine application process that gets added to the panel cut size. 0 for a band glued by hand — the cut loses the band's full width; the factory's 0.5 mm pass leaves a thinner band's leftover inside the 0.2 mm shop tolerance, which stays on the edge."
+                          description="Edge Band milling depth during the machine application process that gets added to the panel cut size. 0 for a band glued by hand — the cut loses the band's full thickness; the factory's 0.5 mm pass leaves a thinner band's leftover inside the 0.2 mm shop tolerance, which stays on the edge."
                           value={b.milling ?? DEFAULT_BANDING_MILLING}
                           unit={unit}
                           precision={precision}
