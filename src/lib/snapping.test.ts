@@ -282,30 +282,29 @@ describe('snapGroupDelta — glue line', () => {
   const BANDS: BandingMaterial[] = [{ id: 'abs2', name: 'Cant ABS 2 mm', color: '#c99f63', thickness: 2 }]
 
   // A 600-long 'z' neighbour, x ∈ [0, 600], with its band on edge 1 (the
-  // +x-facing edge): 2 mm thick, so its glue line sits 1 mm inside the
-  // finished face, at x = 599.
+  // +x-facing edge): 2 mm thick, so its glue line sits 2 mm inside the
+  // finished face, at x = 598.
   const banded = (edges: [boolean, boolean, boolean, boolean]) =>
     panel({ normal: 'z', length: 600, width: 400, position: [300, 0, 0], banding: { materialId: 'abs2', edges } })
 
   it('settles a raw edge slid in past the band on the band/face boundary', () => {
-    // Our 100-long panel overlaps the neighbour's last millimetre: min at
-    // 599. The edge-alignment targets are far off; the glue line at 599 is
-    // exactly where we are.
-    const moving = panel({ normal: 'z', length: 100, width: 100, position: [649, 0, 0] })
-    const r = snapGroupDelta([at(moving, [649, 0, 0])], [banded([false, true, false, false])], SNAP_THRESHOLD_MM, BANDS)
+    // Our 100-long panel's min face sits exactly on the glue line at 598 —
+    // 2 mm inside the finished face. The edge-alignment targets are far off.
+    const moving = panel({ normal: 'z', length: 100, width: 100, position: [648, 0, 0] })
+    const r = snapGroupDelta([at(moving, [648, 0, 0])], [banded([false, true, false, false])], SNAP_THRESHOLD_MM, BANDS)
     expect(r.correction[0]).toBe(0)
     expect(r.snaps[0]?.hits).toHaveLength(1)
-    expect(r.snaps[0]!.hits[0]).toMatchObject({ plane: 599, kind: 'glue' })
+    expect(r.snaps[0]!.hits[0]).toMatchObject({ plane: 598, kind: 'glue' })
   })
 
   it('pulls the face the last millimetre onto the line', () => {
-    // Same pair with our max face at 2 (inside the neighbour): the glue line
-    // at 1 is 1 mm away, nearer than any other target.
-    const moving = panel({ normal: 'z', length: 100, width: 100, position: [-48, 0, 0] })
-    const r = snapGroupDelta([at(moving, [-48, 0, 0])], [banded([false, false, false, true])], SNAP_THRESHOLD_MM, BANDS)
-    // Edge 3 faces −x: its glue line sits 1 mm inside the min face, at x = 1.
+    // Same pair with our max face at 3, 1 mm past the line: the glue line
+    // at 2 is 1 mm away, nearer than any other target.
+    const moving = panel({ normal: 'z', length: 100, width: 100, position: [-47, 0, 0] })
+    const r = snapGroupDelta([at(moving, [-47, 0, 0])], [banded([false, false, false, true])], SNAP_THRESHOLD_MM, BANDS)
+    // Edge 3 faces −x: its glue line sits 2 mm inside the min face, at x = 2.
     expect(r.correction[0]).toBe(-1)
-    expect(r.snaps[0]?.hits[0]).toMatchObject({ plane: 1, kind: 'glue' })
+    expect(r.snaps[0]?.hits[0]).toMatchObject({ plane: 2, kind: 'glue' })
   })
 
   it('offers nothing without the banding materials', () => {

@@ -36,8 +36,9 @@ function withThinAxis(b: Bounds): ThinBounds {
  *  - `middle` — our nearest face or centre lands on the neighbour's centre line;
  *               handy for roughing in a rabbet or dado.
  *  - `glue`   — our face lands on a banded neighbour's glue line: the
- *               band/face boundary, `band / 2` inside the finished face —
- *               a raw edge settling there keeps the band's roundover clear.
+ *               band/face boundary, `band` inside the finished face —
+ *               flush banding eats in by its full width, so a raw edge
+ *               settling there clears the band's ring.
  */
 export type SnapKind = 'butt' | 'middle' | 'glue'
 
@@ -84,15 +85,15 @@ export interface SnapHint {
 
 /**
  * The glue-line planes a banded neighbour offers along `axis`: the band/face
- * boundary — the roundover's tangent, `band / 2` inside each finished face a
- * banded edge stands on. Each edge's outward direction (see `EDGE_DIRS`)
- * decides which face it stands on; only edges facing along `axis` offer a
- * plane.
+ * boundary — flush banding eats into the face by its full width, so the
+ * boundary is `band` inside each finished face a banded edge stands on. Each
+ * edge's outward direction (see `EDGE_DIRS`) decides which face it stands on;
+ * only edges facing along `axis` offer a plane.
  */
 function gluePlanes(panel: Panel, b: Bounds, bandingMaterials: BandingMaterial[], axis: 0 | 1 | 2): number[] {
   const band = findBandingMaterial(bandingMaterials, panel.banding)
   if (!band || !panel.banding) return []
-  const r = band.thickness / 2
+  const r = band.thickness
   const uAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'length')!
   const vAxis = ([0, 1, 2] as const).find((a) => axisField(panel.normal, a) === 'width')!
   const planes: number[] = []
@@ -205,9 +206,9 @@ export function snapGroupDelta(
         }
 
         // A banded neighbour's glue lines — the band/face boundary, each
-        // `band / 2` inside a finished face its band stands on. Offered
-        // whether or not we overlap: a raw edge slid in past the band's outer
-        // face settles on the boundary instead of over the roundover.
+        // `band` inside a finished face its band stands on. Offered
+        // whether or not we overlap: a raw edge slid in past the band settles
+        // on the boundary instead of over the band's ring.
         for (const plane of gluePerNeighbour[ni]) {
           at(plane - min, plane, 'glue')
           at(plane - max, plane, 'glue')
