@@ -283,8 +283,15 @@ function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
  * 1..4 the panel's edges, 5..8 a banded edge's band (edge *e*'s band takes
  * 5+*e*), replacing BoxGeometry's six groups and the extrusion's two
  * wholesale: the mesh takes a material array, the face look plus one per
- * edge and one per band. Banding is flush — the band covers the panel's
- * whole thickness — so a banded edge's wall goes to its band group whole.
+ * edge and one per band.
+ *
+ * Banding is flush-trimmed: the stored size is the finished size, and the
+ * band eats into the face. A banded edge therefore wears the band in two
+ * places — its whole wall (the edge, flush over the thickness), and a ring
+ * of `bandThickness` on both faces around the outline, so the face shows
+ * the material's own finish inset from the edge by the band's width. The
+ * ring is cut out of the face's triangles by clipping them against each
+ * banded edge's inner line; the inner remainder stays the face.
  * Returns the class of every vertex, for the UV pass.
  */
 /** One flat triangle by position, with the face normal its vertices share. */
@@ -293,7 +300,20 @@ interface FlatTri {
   n: Vector3
 }
 
-function groupByEdge(geometry: BufferGeometry, classes: number[], banded?: readonly boolean[]): Uint8Array {
+/** One banded edge's ring line on the face: the band takes the face's strip
+ *  beyond this plane — outward along `dir`, `off` metres from the centre. */
+interface RingPlane {
+  e: number
+  dir: Vector3
+  off: number
+}
+
+function groupByEdge(
+  geometry: BufferGeometry,
+  classes: number[],
+  banded?: readonly boolean[],
+  rings: RingPlane[] = [],
+): Uint8Array {
   const index = geometry.getIndex()
   const position = geometry.getAttribute('position')
   const normalAttr = geometry.getAttribute('normal')
@@ -302,14 +322,52 @@ function groupByEdge(geometry: BufferGeometry, classes: number[], banded?: reado
   const vert = (vi: number) => new Vector3().fromBufferAttribute(position, vi)
   const nor = (vi: number) => new Vector3().fromBufferAttribute(normalAttr, vi)
 
+  /** A polygon's part on one side of a plane — Sutherland–Hodgman keeping
+   *  `keep` 1 (beyond it, the ring's) or −1 (inside it, the face's). */
+  const clipSide = (pts: Vector3[], dir: Vector3, off: number, keep: 1 | -1): Vector3[] => {
+    const d = pts.map((p) => p.dot(dir) - off)
+    const out: Vector3[] = []
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length
+      const dp = d[i] * keep
+      const dq = d[j] * keep
+      if (dp >= -1e-9) out.push(pts[i])
+      if (dp > 1e-9 !== dq > 1e-9) out.push(pts[i].clone().lerp(pts[j], d[i] / (d[i] - d[j])))
+    }
+    return out
+  }
+
   const flat: FlatTri[][] = Array.from({ length: 9 }, () => [])
+  /** Fan a convex polygon into triangles, dropping the zero-area slivers a
+   *  clip can leave behind. */
+  const fan = (bucket: number, pts: Vector3[], n: Vector3) => {
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const ab = pts[i].clone().sub(pts[0])
+      const ac = pts[i + 1].clone().sub(pts[0])
+      if (ab.cross(ac).length() < 1e-12) continue
+      flat[bucket].push({ p: [pts[0], pts[i], pts[i + 1]], n })
+    }
+  }
+
   for (let t = 0; t < triCount; t++) {
     const cls = classes[t]
     const tri = [at(t, 0), at(t, 1), at(t, 2)]
-    const edge = cls - 1
+    const n = nor(tri[0])
+    if (cls === 0 && rings.length) {
+      // The face: clip against each banded edge's ring line in turn — the
+      // beyond part is the band's ring on the face, the rest carries on.
+      let pts = tri.map(vert)
+      for (const ring of rings) {
+        fan(5 + ring.e, clipSide(pts, ring.dir, ring.off, 1), n)
+        pts = clipSide(pts, ring.dir, ring.off, -1)
+      }
+      fan(0, pts, n)
+      continue
+    }
     // A banded edge's whole wall is the band's.
+    const edge = cls - 1
     const bucket = banded && edge >= 0 && edge < 4 && banded[edge] ? 5 + edge : cls
-    flat[bucket].push({ p: tri.map(vert), n: nor(tri[0]) })
+    flat[bucket].push({ p: tri.map(vert), n })
   }
 
   const total = flat.reduce((n, tris) => n + tris.length * 3, 0)
@@ -340,14 +398,16 @@ function groupByEdge(geometry: BufferGeometry, classes: number[], banded?: reado
 /** How a panel's edges are to be drawn, from the caller that knows the
  *  design (see `PanelMesh`). */
 export interface PanelEdgeInfo {
-  /** Which of the four edges carry banding (`Panel.banding.edges`). A
-   *  banded edge's whole wall is drawn as the band — flush banding covers
-   *  the panel's full thickness; the band's own thickness matters to the
-   *  snapping and the cutlist, not to the drawing. */
+  /** Which of the four edges carry banding (`Panel.banding.edges`). */
   bandEdges?: readonly boolean[]
   /** The material's raw-edge look; `'plies'` / `'chip'` texture the
    *  unbanded edges' side faces. */
   edgeLook?: EdgeLook
+  /** The banding material's thickness (mm), with `bandEdges`: the band is
+   *  flush-trimmed, so it eats into the face — a ring of this width on both
+   *  faces around each banded edge, the stored size being the finished one.
+   *  It also maps the band's stripe across the ring's width. */
+  bandThickness?: number
 }
 
 /**
@@ -368,7 +428,21 @@ export function panelGeometry(
     ? cutPanelGeometry(panel, solid, (cutClasses = []))
     : (roundedPanelGeometry(panel) ?? new BoxGeometry(...toMetres(panelBoxSize(panel as Panel))))
   const banded = edges?.bandEdges?.some(Boolean) ? edges.bandEdges : undefined
-  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), banded)
+  const bandM = banded && edges?.bandThickness !== undefined ? edges.bandThickness * MM_TO_M : undefined
+  // One ring line per banded edge: the face's strip beyond it is the band's.
+  const rings: RingPlane[] =
+    banded && bandM
+      ? ([0, 1, 2, 3] as const).flatMap((e) => {
+          if (!banded[e]) return []
+          const [du, dv] = EDGE_DIRS[e]
+          const ax = du !== 0 ? axisOf(panel.normal, 'length') : axisOf(panel.normal, 'width')
+          const dir = new Vector3()
+          dir.setComponent(ax, du !== 0 ? du : dv)
+          const half = ((du !== 0 ? panel.length : panel.width) / 2) * MM_TO_M
+          return [{ e, dir, off: half - bandM }]
+        })
+      : []
+  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), banded, rings)
   applyPanelUVs(geometry, panel, { classes: vertexClasses, ...edges })
   return geometry
 }

@@ -8,6 +8,7 @@ import type { Bounds } from '../../lib/bounds'
 import { MM_TO_M, toMetres } from '../../lib/geometry'
 import { frameBounds, unionBounds } from '../../lib/framing'
 import { findMaterial, type Material } from '../../lib/materials'
+import { findBandingMaterial } from '../../lib/banding'
 import { parseSolidKey, solidKey, solidsOf } from '../../lib/cuts'
 import { downloadFile, slugify } from '../../lib/persistence'
 import { useDesignStore } from '../../store/designStore'
@@ -413,10 +414,16 @@ const PresentPanel = memo(function PresentPanel({
   material: Material
 }) {
   const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
   const bandEdges = panel.banding?.edges
   const geometry = useMemo(
-    () => panelGeometry(panel, parseSolidKey(solid), { bandEdges, edgeLook: material.edgeLook }),
-    [panel, solid, material, bandEdges],
+    () =>
+      panelGeometry(panel, parseSolidKey(solid), {
+        bandEdges,
+        edgeLook: material.edgeLook,
+        bandThickness: band?.thickness,
+      }),
+    [panel, solid, material, bandEdges, band?.thickness],
   )
   useEffect(() => () => geometry.dispose(), [geometry])
   usePhotos() // re-render when the finish's photo arrives

@@ -315,8 +315,10 @@ function offsetFor(id: string): [number, number] {
  * or the material's plies / chip look — is mapped differently instead: u
  * along the edge's own axis (the stripe's grain follows the edge), v
  * normalised to [0, 1] across the thickness, so the shading lands once, top
- * to bottom, whatever the panel's thickness. A banded edge's whole wall is
- * the band (flush banding), so its stripe spans the full thickness too.
+ * to bottom, whatever the panel's thickness. A banded edge's stripe also
+ * lies on the face as a ring of the band's width around the outline (flush
+ * banding eats into the face); those vertices map v across the ring's width
+ * instead, so the decor and the glue lines land once over the strip.
  */
 export interface PanelUVs {
   /** Per-vertex class (0 a face, 1..4 an edge, 5..8 a banded edge's band —
@@ -327,11 +329,14 @@ export interface PanelUVs {
    *  caller that knows the design (see panelGeometry's `PanelEdgeInfo`). */
   bandEdges?: readonly boolean[]
   edgeLook?: EdgeLook
+  /** The band's thickness (mm): the width of its ring on the face, and what
+   *  the ring's v spans. */
+  bandThickness?: number
 }
 
 export function applyPanelUVs(
   geometry: BufferGeometry,
-  panel: Pick<Panel, 'id' | 'normal' | 'grain' | 'thickness'>,
+  panel: Pick<Panel, 'id' | 'normal' | 'grain' | 'length' | 'width' | 'thickness'>,
   uvs?: PanelUVs,
 ): void {
   const position = geometry.getAttribute('position')
@@ -353,11 +358,24 @@ export function applyPanelUVs(
     const cls = uvs?.classes[i] ?? 0
     const edge = (cls >= 5 ? cls - 5 : cls - 1)
     if (edge >= 0 && strip(edge)) {
-      // u along the edge's own axis, v across the thickness in [0, 1] —
-      // the band's wall spans the full thickness, like a raw edge's.
-      const axis = EDGE_DIRS[edge][0] !== 0 ? lengthAxis : widthAxis
-      uv[i * 2] = position.getComponent(i, axis) + ou
-      uv[i * 2 + 1] = position.getComponent(i, thick) / thickM + 0.5
+      // u along the edge's own axis — the one it runs along, not the one it
+      // faces — so the stripe's grain follows the edge.
+      const [du, dv] = EDGE_DIRS[edge]
+      const run = du !== 0 ? widthAxis : lengthAxis
+      uv[i * 2] = position.getComponent(i, run) + ou
+      const n = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]
+      if (cls >= 5 && n.indexOf(Math.max(...n)) === thick && uvs?.bandThickness) {
+        // The band's ring on the face: v across the band's width, from its
+        // inner line out to the outline.
+        const ax = du !== 0 ? lengthAxis : widthAxis
+        const half = ((du !== 0 ? panel.length : panel.width) / 2) * MM_TO_M
+        const bandM = uvs.bandThickness * MM_TO_M
+        const p = position.getComponent(i, ax) * (du !== 0 ? du : dv)
+        uv[i * 2 + 1] = Math.min(1, Math.max(0, (p - (half - bandM)) / bandM))
+      } else {
+        // The wall: v across the thickness in [0, 1].
+        uv[i * 2 + 1] = position.getComponent(i, thick) / thickM + 0.5
+      }
       continue
     }
     const n = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]

@@ -4,6 +4,7 @@ import { Edges, TransformControls } from '@react-three/drei'
 import type { Panel } from '../../types/panel'
 import { MM_TO_M, toMetres } from '../../lib/geometry'
 import { findMaterial } from '../../lib/materials'
+import { findBandingMaterial } from '../../lib/banding'
 import { parseSolidKey } from '../../lib/cuts'
 import { roundToUnitGrid } from '../../lib/units'
 import { SNAP_THRESHOLD_MM, snapGroupDelta, snapHintFromTarget } from '../../lib/snapping'
@@ -67,6 +68,7 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
   const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   usePhotos() // re-render when the finish's photo arrives
   const look = lookOf(material)
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
   const bandEdges = panel.banding?.edges
 
   const paint = palette()
@@ -102,11 +104,11 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
           corners: cornersKey ? (cornersKey.split(',').map(Number) as Panel['corners']) : undefined,
         },
         parseSolidKey(solid),
-        { bandEdges, edgeLook: material.edgeLook },
+        { bandEdges, edgeLook: material.edgeLook, bandThickness: band?.thickness },
       ),
     // `bandEdges` keeps its identity unless the banding is edited (a move
     // spreads the panel but not the field), so it's the stable dependency.
-    [id, length, width, thickness, normal, grain, cornersKey, solid, bandEdges, material.edgeLook],
+    [id, length, width, thickness, normal, grain, cornersKey, solid, bandEdges, material.edgeLook, band?.thickness],
   )
   useEffect(() => () => geometry.dispose(), [geometry])
   const position = toMetres(panel.position)
