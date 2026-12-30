@@ -202,6 +202,23 @@ describe('panelGeometry — the band', () => {
     }
   })
 
+  it('wraps the corners of its neighbours\' raw walls', () => {
+    const geometry = banded()
+    const pos = geometry.getAttribute('position')
+    const nrm = geometry.getAttribute('normal')
+    // Edges 1 and 3 run into edge 0 at its corners, so their walls give the
+    // last 2 mm to the band and cap the corner. Edge 2's wall is parallel
+    // to edge 0's — no corner, nothing wrapped.
+    const wrap = groupVerts(geometry, 5).filter((i) => Math.abs(nrm.getX(i)) > 0.999)
+    const ys = wrap.map((i) => pos.getY(i))
+    expect(Math.min(...ys)).toBeCloseTo(-0.2, 6)
+    expect(Math.max(...ys)).toBeCloseTo(-0.198, 6)
+    // The wrap runs the wall's full thickness.
+    const zs = wrap.map((i) => pos.getZ(i))
+    expect(Math.min(...zs)).toBeCloseTo(-0.009, 6)
+    expect(Math.max(...zs)).toBeCloseTo(0.009, 6)
+  })
+
   it('leaves an unbanded panel unsplit', () => {
     const geometry = panelGeometry(panel({}), null, { bandEdges: [false, false, false, false], bandThickness: 2 })
     expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1, 2, 3, 4])

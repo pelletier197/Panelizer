@@ -291,7 +291,10 @@ function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
  * of `bandThickness` on both faces around the outline, so the face shows
  * the material's own finish inset from the edge by the band's width. The
  * ring is cut out of the face's triangles by clipping them against each
- * banded edge's inner line; the inner remainder stays the face.
+ * banded edge's inner line; the inner remainder stays the face. The same
+ * planes wrap the corners: a raw edge's wall, where a banded edge runs into
+ * it, gives its last `bandThickness` to the band, so the band caps the
+ * corner instead of stopping at it.
  * Returns the class of every vertex, for the UV pass.
  */
 /** One flat triangle by position, with the face normal its vertices share. */
@@ -366,6 +369,18 @@ function groupByEdge(
     }
     // A banded edge's whole wall is the band's.
     const edge = cls - 1
+    if (edge >= 0 && edge < 4 && !banded?.[edge] && rings.length) {
+      // A raw wall: the banded edges' ring lines wrap its corners — the
+      // strip beyond each line belongs to that edge's band, capping the
+      // corner where the two meet.
+      let pts = tri.map(vert)
+      for (const ring of rings) {
+        fan(5 + ring.e, clipSide(pts, ring.dir, ring.off, 1), n)
+        pts = clipSide(pts, ring.dir, ring.off, -1)
+      }
+      fan(cls, pts, n)
+      continue
+    }
     const bucket = banded && edge >= 0 && edge < 4 && banded[edge] ? 5 + edge : cls
     flat[bucket].push({ p: tri.map(vert), n })
   }
