@@ -207,7 +207,7 @@ export function MaterialsPanel() {
                           stacked
                           label="Milling"
                           labelClassName="sr-only"
-                          description="The chip-free glue-area pass the factory's edge-bander leaves around the perimeter. A band thicker than this stands proud and gets trimmed flush, so the cut order loses band − milling per banded edge; a thinner tape's few tenths stay on the edge and nothing is compensated. A band glued by hand carries 0."
+                          description="Edge Band milling depth during the machine application process that gets added to the panel cut size. For edge bands thinner than this depth the milling compensation is eliminated."
                           value={b.milling ?? DEFAULT_BANDING_MILLING}
                           unit={unit}
                           precision={precision}
