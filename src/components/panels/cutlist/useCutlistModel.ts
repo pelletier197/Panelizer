@@ -61,10 +61,13 @@ function useNesting(enabled: boolean, ...args: Parameters<typeof generateCutlist
 
   const [panels, materials, stocks, kerf, margin, bandingMilling, options] = args
   const style = options?.style
+  // The packer cuts banded panels at their own band's cut size, so the band
+  // list has to travel with the request — and a change to it has to re-pack.
+  const bandingMaterials = options?.bandingMaterials
 
   useEffect(() => {
     if (!enabled) return
-    const request = [panels, materials, stocks, kerf, margin, bandingMilling, { style }] as Parameters<
+    const request = [panels, materials, stocks, kerf, margin, bandingMilling, { style, bandingMaterials }] as Parameters<
       typeof generateCutlist
     >
     const id = ++latest.current
@@ -85,7 +88,7 @@ function useNesting(enabled: boolean, ...args: Parameters<typeof generateCutlist
     } else {
       setState({ result: generateCutlist(...request), pending: false })
     }
-  }, [enabled, panels, materials, stocks, kerf, margin, bandingMilling, style])
+  }, [enabled, panels, materials, stocks, kerf, margin, bandingMilling, style, bandingMaterials])
 
   return state
 }

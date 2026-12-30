@@ -225,6 +225,27 @@ describe('buildParts — edge banding', () => {
     expect(rows[0].banding).toEqual({ name: 'Cant ABS 2 mm', thickness: 2, metres: 0.288 })
   })
 
+  it("shaves with the panel's own band, not the first one defined", () => {
+    // Two banding materials in the design — a 0.4 mm tape and the 2 mm ABS
+    // the panel actually carries. The row must shave with the panel's own
+    // band (1.5 per banded edge: width loses two, length one), not with a
+    // thin one picked up by position: 0.4 against a 0.5 milling compensates
+    // nothing and would read the finished size back.
+    const thin: BandingMaterial = { id: 'abs04', name: 'Cant 0.4', color: '#8a6a4f', thickness: 0.4 }
+    const thick: BandingMaterial = { id: 'abs2b', name: 'Cant 2', color: '#c9b48a', thickness: 2 }
+    const rows = buildParts(
+      [panel({ length: 600, width: 720, banding: { materialId: 'abs2b', edges: [true, true, true, false] } })],
+      MATERIALS,
+      [thin, thick],
+      'mm',
+      16,
+      DEFAULT_BANDING_MILLING,
+    )
+    expect(rows[0].length).toBe(717)
+    expect(rows[0].width).toBe(598.5)
+    expect(rows[0].banding?.thickness).toBe(2)
+  })
+
   it('keeps a tenth that banding shaves off', () => {
     // 500×100 finished, a 2 mm band on one long edge: the width loses
     // band − milling (1.5 mm) → 98.5; the old 1 mm grid rounded it to 99.
