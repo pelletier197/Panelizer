@@ -4,7 +4,7 @@ import { FINISHES, finishInfo, isHexColor, variantOf, type Finish } from '../../
 import type { EdgeLook, Material } from '../../lib/materials'
 import { MenuChoices, MenuLabel } from '../ui/Menu'
 import { cx } from '../ui/cx'
-import { swatchStyle } from '../ui/swatchStyle'
+import { edgeGrainSwatch, swatchStyle } from '../ui/swatchStyle'
 import { usePhotos } from '../viewport/photos'
 
 /** The three edge looks a material can declare (see `Material.edgeLook`). */
@@ -14,16 +14,7 @@ const EDGE_LOOK_OPTIONS: { value: EdgeLook; label: string }[] = [
   { value: 'chip', label: 'Chip' },
 ]
 
-/** The first cell of the edge colour grid: no colour of its own — the edge
- *  takes the face's, as `finishLook` falls back. A transparency checker,
- *  since what the edge shows is the edge look's own grain. */
-const FACE_TINT: CSSProperties = {
-  backgroundColor: '#474d57',
-  backgroundImage:
-    'linear-gradient(45deg, #79808d 25%, transparent 25%, transparent 75%, #79808d 75%), linear-gradient(45deg, #79808d 25%, transparent 25%, transparent 75%, #79808d 75%)',
-  backgroundSize: '8px 8px',
-  backgroundPosition: '0 0, 4px 4px',
-}
+
 
 /**
  * How a material looks, chosen the way you'd choose it in a shop: a finish,
@@ -134,15 +125,15 @@ export function MaterialPicker({
       {/* A textured raw edge (plies, chip) shows the board's own wood, not
           the face's decor — a dark-faced PAL's core is tan. Offered once the
           edge look says the edge has a look of its own; absent means the
-          face's colour, as before. */}
+          grain's own colour, and the first cell wears it. */}
       {showEdgeLook && material.edgeLook !== undefined && material.edgeLook !== 'same' && (
         <>
           <MenuLabel>Edge colour</MenuLabel>
           <div className="mx-3 grid grid-cols-6 gap-1">
             <ColorChip
-              title="Face colour"
+              title="Edge grain"
               selected={material.edgeColor === undefined}
-              style={FACE_TINT}
+              style={edgeGrainSwatch(material.edgeLook)}
               onClick={() => onChange({ edgeColor: undefined })}
             />
             {(variant ? [{ name: `Natural ${variant.label.toLowerCase()}`, color: variant.natural }, ...info.palette] : info.palette).map((s) => (

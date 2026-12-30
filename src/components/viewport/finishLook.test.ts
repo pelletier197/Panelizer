@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ClampToEdgeWrapping, RepeatWrapping, type DataTexture } from 'three'
+import { ClampToEdgeWrapping, RepeatWrapping, Vector2, type DataTexture } from 'three'
 import type { BandingMaterial } from '../../lib/banding'
-import { bandStripTexture, chipTexture, pliesTexture } from './finishLook'
+import type { Material } from '../../lib/materials'
+import { bandStripTexture, chipTexture, pliesTexture, panelSlotLooks, RAW_EDGE, type Look } from './finishLook'
 
 /**
  * The edge strip textures are pure JS (drawn greyscale grids), so they test
@@ -55,5 +56,31 @@ describe('chipTexture', () => {
     const values = new Set<number>()
     for (let i = 0; i < 64; i++) values.add(grey(texture, i % 64, Math.floor(i / 64)))
     expect(values.size).toBeGreaterThan(10)
+  })
+})
+
+describe('panelSlotLooks', () => {
+  const panel = { thickness: 18, banding: undefined }
+  const face = {
+    roughnessMap: null, color: '#261916', map: null, normalMap: null,
+    normalScale: new Vector2(1, 1), roughness: 0.5, metalness: 0,
+  } as Look
+  const material = (extra: Partial<Material>): Material =>
+    ({ id: 'm1', name: 'PAL', color: '#261916', finish: 'wood', variant: 'h3043', ...extra })
+
+  it('gives a textured raw edge the board\'s tan, not the dark face\'s', () => {
+    const looks = panelSlotLooks(face, panel, material({ edgeLook: 'chip' }), [])
+    expect(looks[1]?.color).toBe(RAW_EDGE)
+    expect(looks[4]?.color).toBe(RAW_EDGE)
+  })
+
+  it('an edge colour tints over the raw tan', () => {
+    const looks = panelSlotLooks(face, panel, material({ edgeLook: 'chip', edgeColor: '#d4a25c' }), [])
+    expect(looks[2]?.color).toBe('#d4a25c')
+  })
+
+  it('the same look lets the edges reuse the face', () => {
+    const looks = panelSlotLooks(face, panel, material({ edgeLook: 'same' }), [])
+    expect(looks[1]).toBeNull()
   })
 })

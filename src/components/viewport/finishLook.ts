@@ -21,6 +21,12 @@ import { EDGE_DIRS } from '../../lib/rounding'
 import { drawPattern } from '../../lib/patterns'
 import { photoOf, stainFactor } from './photos'
 
+/** A raw edge's own colour. The chip and ply strips are luminance maps, and
+ *  the board's core is tan whatever the face wears — a dark-faced PAL's edge
+ *  is not the face's dark. An edge colour tints over this (see
+ *  `panelSlotLooks`); the picker's first Edge colour cell shows it. */
+export const RAW_EDGE = '#a8845a'
+
 /**
  * How a material is drawn on a panel: its colour, the finish's texture and
  * relief, and how it catches the light.
@@ -252,10 +258,9 @@ export function panelSlotLooks(
 ): (Look | null)[] {
   const band = findBandingMaterial(bandingMaterials, panel.banding)
   const bandEdges = panel.banding?.edges
-  const edgeColor = material.edgeColor ?? material.color
   const raw = (): Look | null => {
-    if (material.edgeLook === 'plies') return { ...face, map: pliesTexture(panel.thickness), color: edgeColor }
-    if (material.edgeLook === 'chip') return { ...face, map: chipTexture(), color: edgeColor }
+    if (material.edgeLook === 'plies') return { ...face, map: pliesTexture(panel.thickness), color: material.edgeColor ?? RAW_EDGE }
+    if (material.edgeLook === 'chip') return { ...face, map: chipTexture(), color: material.edgeColor ?? RAW_EDGE }
     return null
   }
   const bands = [0, 1, 2, 3].map((e) =>
