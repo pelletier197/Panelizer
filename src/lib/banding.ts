@@ -9,13 +9,16 @@ import { SAME_PART, SAME_SQUARE_PART } from './rounding'
  * glued over a panel's raw edge.
  *
  * The panel's stored sizes are the FINISHED ones — the band is part of them.
- * The raw board is cut smaller so the band stands proud and gets trimmed
- * flush: the band's own milling (the factory's chip-free glue area, 0.5 mm by
- * default) stands around the perimeter, and a band thicker than that loses
- * `band − milling` per banded edge from the cut order. A band no thicker than
- * its milling gets no compensation at all — its few tenths stay on the edge
- * (shop-tested on cut drawers); a band glued by hand carries milling 0 and
- * loses its full width.
+ * The machine mills the perimeter by the band's milling (the factory's
+ * chip-free glue area, 0.5 mm by default — an industry-standard pass on
+ * professional binders), glues the band in the recess and trims flush, so the
+ * cut is `finished + milling − band` per banded edge. A band thinner than
+ * the milling leaves a leftover that stays on the edge instead: while it
+ * fits inside the shop's 0.2 mm tolerance the cut takes nothing back
+ * (shop-tested on cut drawers — a 0.4 tape against the 0.5 pass cuts at the
+ * finished size, on its round increments); a leftover past the tolerance is
+ * added back in full. A band glued by hand carries milling 0 and loses its
+ * full width.
  *
  * Edges follow the face's corner numbering (see `lib/rounding.ts`): edge *i*
  * runs from corner *i* to corner *i+1* (mod 4). Edges 0 and 2 run along the
@@ -36,10 +39,11 @@ export interface BandingMaterial {
   thickness: number
   /** The chip-free glue-area pass (mm) for THIS band: what the router leaves
    *  standing around the perimeter when the panel is milled to its finished
-   *  size. Only a band thicker than this is compensated for in the cut order.
-   *  A factory band carries the supplier's pass (0.5 mm); a band glued by
-   *  hand inherits none of it — set 0 and the cut loses the band's full
-   *  width. Absent means {@link DEFAULT_BANDING_MILLING}. */
+   *  size. A band thinner than this leaves a leftover that stays on the edge
+   *  while it fits inside {@link BANDING_TOLERANCE}; a bigger leftover is
+   *  added back to the cut. A factory band carries the supplier's pass
+   *  (0.5 mm); a band glued by hand inherits none of it — set 0 and the cut
+   *  loses the band's full width. Absent means {@link DEFAULT_BANDING_MILLING}. */
   milling?: number
   /** Absent means a flat colour, as materials had before finishes. */
   finish?: Finish
@@ -49,9 +53,14 @@ export interface BandingMaterial {
 
 /** The default chip-free glue-area pass (mm) for a band that doesn't carry
  *  one of its own: what the router leaves standing around the perimeter when
- *  it mills the panel to its finished size. Only a band thicker than this is
- *  compensated for in the cut order. */
+ *  it mills the panel to its finished size. A band thinner than this leaves
+ *  a leftover judged against {@link BANDING_TOLERANCE}. */
 export const DEFAULT_BANDING_MILLING = 0.5
+
+/** The shop's tolerance: a band's leftover inside it stays on the edge
+ *  instead of being compensated — under it the cut keeps its round 0.5 mm
+ *  increments either way, past it the cut takes the difference back. */
+export const BANDING_TOLERANCE = 0.2
 
 /**
  * A banding material read from a file or link, made safe to use: like
@@ -106,10 +115,11 @@ export function findBandingMaterial(
 /**
  * The CUT ORDER's size: what the raw board is sawn to, so the band stands
  * proud of it and trims flush to the finished size. Every banded edge
- * subtracts `band − milling` from the dimension it runs along, and only when
- * the band is thicker than the band's own milling (a thinner tape's few
- * tenths stay on the edge — no compensation at all). Both branches meet at
- * zero when band = milling. A hand-glued band carries milling 0 and loses
+ * takes `band − milling` off the dimension it runs along — negative when the
+ * band sits in the recess, adding the difference back. A thin band's
+ * leftover (`milling − band`) stays on the edge while it fits inside the
+ * shop's 0.2 mm tolerance and nothing is compensated; past it the cut takes
+ * the whole difference back. A hand-glued band carries milling 0 and loses
  * its full width.
  */
 export function cutSize(
@@ -118,7 +128,8 @@ export function cutSize(
 ): { length: number; width: number } {
   if (!band || !panel.banding) return { length: panel.length, width: panel.width }
   const shave = band.thickness - (band.milling ?? DEFAULT_BANDING_MILLING)
-  if (shave <= 0) return { length: panel.length, width: panel.width }
+  // A thin band's leftover within the tolerance stays on the edge.
+  if (shave <= 0 && shave >= -BANDING_TOLERANCE) return { length: panel.length, width: panel.width }
   const [e0, e1, e2, e3] = panel.banding.edges
   // Every banded edge takes its shave off the dimension it runs along — and a
   // dimension has two edges on it: 0/2 run along the length and shave the

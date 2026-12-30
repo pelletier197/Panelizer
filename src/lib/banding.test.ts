@@ -48,6 +48,21 @@ describe('cutSize', () => {
     expect(cutSize(p, TAPE)).toEqual({ length: 50, width: 100 })
   })
 
+  it('adds a thin band\'s leftover back once it passes the tolerance', () => {
+    // A 1 mm milling on a 0.4 tape leaves 0.6 on the edge — past the shop's
+    // 0.2, so the cut takes it back, or the panel comes out 0.6 short.
+    const p = panel(all('foil04'), { length: 50, width: 100 })
+    expect(cutSize(p, { ...TAPE, milling: 1 })).toEqual({ length: 51.2, width: 101.2 })
+  })
+
+  it('keeps a leftover inside the tolerance uncompensated', () => {
+    const p = panel(all('foil04'), { length: 50, width: 100 })
+    expect(cutSize(p, { ...TAPE, milling: 0.6 })).toEqual({ length: 50, width: 100 })
+    const past = cutSize(p, { ...TAPE, milling: 0.61 })
+    expect(past.length).toBeCloseTo(50.42, 6)
+    expect(past.width).toBeCloseTo(100.42, 6)
+  })
+
   it('is continuous at band = its own milling', () => {
     const p = panel(all())
     expect(cutSize(p, { ...BAND, milling: 2 })).toEqual({ length: 100, width: 50 })

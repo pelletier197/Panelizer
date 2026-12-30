@@ -207,7 +207,7 @@ export function MaterialsPanel() {
                           stacked
                           label="Milling"
                           labelClassName="sr-only"
-                          description="Edge Band milling depth during the machine application process that gets added to the panel cut size. For edge bands thinner than this depth the milling compensation is eliminated."
+                          description="Edge Band milling depth during the machine application process that gets added to the panel cut size. A band thinner than this depth is not compensated while the leftover stays within the 0.2 mm shop tolerance."
                           value={b.milling ?? DEFAULT_BANDING_MILLING}
                           unit={unit}
                           precision={precision}
