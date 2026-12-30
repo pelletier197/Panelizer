@@ -85,22 +85,28 @@ const MIXED = ''
 /** Sentinel `<select>` value for a panel carrying no banding at all. */
 const NONE = 'none'
 
-/** The four edge toggles in layout order — top, right, bottom, left in the
- *  icon's frame. Edge numbering per lib/rounding: edge *i* runs from corner
- *  *i* to corner *i+1*; edges 0/2 run along the length, 1/3 along the width. */
+/** The four edge toggles in layout order. Edge numbering per lib/rounding:
+ *  edge *i* runs from corner *i* to corner *i+1*, and its outward direction
+ *  is `EDGE_DIRS[i]` in the face's frame — u along the length, v along the
+ *  width, both pointing the way their world axes do (rounding.ts). Edge 0
+ *  therefore faces −v: the *bottom* on a panel whose width runs up, which is
+ *  what the viewport bands when the toggle is lit — the labels follow the
+ *  renderer, not a screen frame with v going down. */
 const EDGE_SIDES: { index: 0 | 1 | 2 | 3; name: string }[] = [
-  { index: 0, name: 'Top' },
+  { index: 0, name: 'Bottom' },
   { index: 1, name: 'Right' },
-  { index: 2, name: 'Bottom' },
+  { index: 2, name: 'Top' },
   { index: 3, name: 'Left' },
 ]
 
 /**
  * The label of an edge toggle: the face square with that edge thickened —
  * the band running along it, the way CornerIcon marks a rounded corner.
+ * The sides follow `EDGE_SIDES`: index 0 draws its bottom, 1 its right,
+ * 2 its top, 3 its left.
  */
 function EdgeIcon({ edge }: { edge: 0 | 1 | 2 | 3 }) {
-  const sides = ['M1 1 H11', 'M11 1 V11', 'M1 11 H11', 'M1 1 V11']
+  const sides = ['M1 11 H11', 'M11 1 V11', 'M1 1 H11', 'M1 1 V11']
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className="my-px">
       <rect x="1" y="1" width="10" height="10" className="stroke-current opacity-30" strokeWidth="1" />
