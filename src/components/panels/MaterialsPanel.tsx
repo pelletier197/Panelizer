@@ -33,6 +33,8 @@ export function MaterialsPanel() {
   const addBandingMaterial = useDesignStore((s) => s.addBandingMaterial)
   const updateBandingMaterial = useDesignStore((s) => s.updateBandingMaterial)
   const removeBandingMaterial = useDesignStore((s) => s.removeBandingMaterial)
+  const bandingMilling = useDesignStore((s) => s.bandingMilling)
+  const setBandingMilling = useDesignStore((s) => s.setBandingMilling)
   const unit = useDesignStore((s) => s.unit)
   const precision = useDesignStore((s) => s.precision)
   usePhotos() // swatches show the finish photo once it arrives
@@ -138,6 +140,22 @@ export function MaterialsPanel() {
                     precision={precision}
                     min={0.1}
                     onChange={(v) => updateBandingMaterial(b.id, { thickness: v })}
+                  />
+                </span>
+
+                {/* Not the saw's kerf: the factory's chip-free pass around each
+                    glued edge. Only a band thicker than this is compensated
+                    for. */}
+                <span className="w-16 shrink-0">
+                  <MeasurementInput
+                    stacked
+                    label="Milling"
+                    description="The chip-free glue-area pass the factory's edge-bander leaves around the perimeter. A band thicker than this stands proud and gets trimmed flush, so the cut order loses band − milling per banded edge; a thinner tape's few tenths stay on the edge and nothing is compensated."
+                    value={bandingMilling}
+                    unit={unit}
+                    precision={precision}
+                    min={0}
+                    onChange={setBandingMilling}
                   />
                 </span>
 
