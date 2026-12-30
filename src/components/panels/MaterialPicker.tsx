@@ -14,6 +14,17 @@ const EDGE_LOOK_OPTIONS: { value: EdgeLook; label: string }[] = [
   { value: 'chip', label: 'Chip' },
 ]
 
+/** The first cell of the edge colour grid: no colour of its own — the edge
+ *  takes the face's, as `finishLook` falls back. A transparency checker,
+ *  since what the edge shows is the edge look's own grain. */
+const FACE_TINT: CSSProperties = {
+  backgroundColor: '#474d57',
+  backgroundImage:
+    'linear-gradient(45deg, #79808d 25%, transparent 25%, transparent 75%, #79808d 75%), linear-gradient(45deg, #79808d 25%, transparent 25%, transparent 75%, #79808d 75%)',
+  backgroundSize: '8px 8px',
+  backgroundPosition: '0 0, 4px 4px',
+}
+
 /**
  * How a material looks, chosen the way you'd choose it in a shop: a finish,
  * the wood or stone within it, then a colour — a stain over wood, a paint
@@ -128,25 +139,22 @@ export function MaterialPicker({
         <>
           <MenuLabel>Edge colour</MenuLabel>
           <div className="mx-3 grid grid-cols-6 gap-1">
+            <ColorChip
+              title="Face colour"
+              selected={material.edgeColor === undefined}
+              style={FACE_TINT}
+              onClick={() => onChange({ edgeColor: undefined })}
+            />
             {(variant ? [{ name: `Natural ${variant.label.toLowerCase()}`, color: variant.natural }, ...info.palette] : info.palette).map((s) => (
               <ColorChip
                 key={s.color}
                 title={s.name}
-                selected={(material.edgeColor ?? material.color).toLowerCase() === s.color}
+                selected={material.edgeColor?.toLowerCase() === s.color}
                 style={swatchStyle(look(s.color))}
                 onClick={() => onChange({ edgeColor: s.color })}
               />
             ))}
           </div>
-          {material.edgeColor !== undefined && (
-            <button
-              type="button"
-              className="mx-3 mt-1.5 cursor-pointer self-start rounded border border-edge px-2 py-0.5 text-xs text-ink-dim hover:border-edge-strong hover:text-ink"
-              onClick={() => onChange({ edgeColor: undefined })}
-            >
-              Use the face colour
-            </button>
-          )}
         </>
       )}
 
