@@ -18,8 +18,8 @@ type PartRow = ReturnType<typeof buildParts>[number]
 /** Stable identity for a group row, so expand state survives re-derivation. */
 const groupKey = (r: PartRow) => `${r.length}x${r.width}x${r.thickness}@${r.material}`
 
-const NUM = 'px-1.5 py-1.5 text-right tabular-nums'
-const TXT = 'px-1.5 py-1.5 text-left'
+const NUM = 'overflow-hidden px-1.5 py-1.5 text-right tabular-nums'
+const TXT = 'overflow-hidden px-1.5 py-1.5 text-left'
 
 /** Live list of the project's parts, derived from the panels. Identical parts
  *  are grouped and counted; a group can be expanded to reach each panel on its
@@ -88,11 +88,13 @@ export function PartsPanel() {
               widths overflow the table, so the code columns' room comes
               from the slack around them, not just added: the codes beside
               the swatch and the shortened headers set the floor; Part
-              absorbs what is left. */}
+              absorbs what is left. Cells clip rather than overflow
+              (overflow-hidden in NUM/TXT), so a header wider than its
+              column is cut, never merged into its neighbour's. */}
           <colgroup>
             <col className="w-6" />
             <col className="w-5" />
-            <col className="w-7" />
+            <col className="w-8" />
             <col />
             <col className="w-[5.25rem]" />
             <col className="w-12" />
