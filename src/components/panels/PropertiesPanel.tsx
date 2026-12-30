@@ -206,8 +206,16 @@ type GrainMode = 'auto' | Grain
 
 const GRAIN_MODES: { mode: GrainMode; label: string; title: string }[] = [
   { mode: 'auto', label: 'Auto', title: 'Along the longer edge, following it as the panel is resized' },
-  { mode: 'length', label: 'Length', title: "Along the panel's length, whatever its size" },
-  { mode: 'width', label: 'Width', title: "Along the panel's width, whatever its size" },
+  {
+    mode: 'length',
+    label: 'Length',
+    title: "Along the panel's Length dimension — the Face field above, whatever its size. A turn re-reads it, so the wood keeps its direction",
+  },
+  {
+    mode: 'width',
+    label: 'Width',
+    title: "Along the panel's Width dimension — the Face field above, whatever its size. A turn re-reads it, so the wood keeps its direction",
+  },
   { mode: 'none', label: 'Any', title: 'No grain to keep: the cutlist may turn the part to fit (and wood shows along its length)' },
 ]
 
