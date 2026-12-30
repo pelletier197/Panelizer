@@ -35,10 +35,9 @@ export function PartsPanel() {
   const selectInBox = useDesignStore((s) => s.selectInBox)
   const setHidden = useDesignStore((s) => s.setHidden)
   const precision = useDesignStore((s) => s.precision)
-  const bandingMilling = useDesignStore((s) => s.bandingMilling)
   const rows = useMemo(
-    () => buildParts(panels, materials, bandingMaterials, unit, precision, bandingMilling),
-    [panels, materials, bandingMaterials, unit, precision, bandingMilling],
+    () => buildParts(panels, materials, bandingMaterials, unit, precision),
+    [panels, materials, bandingMaterials, unit, precision],
   )
   const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
   const totalMetres = totalBandingMeters(rows)

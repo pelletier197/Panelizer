@@ -3,7 +3,6 @@ import { designToLink, linkToDesign, sharedToken } from './share'
 import { DEFAULT_KERF, DEFAULT_MARGIN, type Design } from './persistence'
 import { DEFAULT_PRECISION } from './units'
 import { defaultMaterials } from './materials'
-import { DEFAULT_BANDING_MILLING } from './banding'
 import type { Panel } from '../types/panel'
 
 /**
@@ -37,7 +36,6 @@ const design = (over: Partial<Design> = {}): Design => ({
   precision: DEFAULT_PRECISION,
   kerf: DEFAULT_KERF,
   margin: DEFAULT_MARGIN,
-  bandingMilling: DEFAULT_BANDING_MILLING,
   cutStyle: 'guillotine',
   name: 'Cabinet',
   ...over,

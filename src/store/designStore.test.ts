@@ -297,13 +297,13 @@ describe('autosave', () => {
 
   it('carries the banding fields through autosave', () => {
     useDesignStore.setState({
-      bandingMaterials: [{ id: 'abs2', name: 'Cant ABS', color: '#c99f63', thickness: 2 }],
-      bandingMilling: 1,
+      bandingMaterials: [{ id: 'abs2', name: 'Cant ABS', color: '#c99f63', thickness: 2, milling: 1 }],
     })
     store().updatePanel('a', { name: 'Side' })
     const savedDesign = JSON.parse(saved.at(-1)!)
-    expect(savedDesign.bandingMaterials).toHaveLength(1)
-    expect(savedDesign.bandingMilling).toBe(1)
+    expect(savedDesign.bandingMaterials).toEqual([
+      { id: 'abs2', name: 'Cant ABS', color: '#c99f63', thickness: 2, milling: 1 },
+    ])
   })
 })
 

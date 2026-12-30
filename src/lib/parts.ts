@@ -47,7 +47,6 @@ export function buildParts(
   bandingMaterials: BandingMaterial[],
   unit: Unit,
   precision: number,
-  bandingMilling: number,
 ): PartRow[] {
   const rows = new Map<string, PartRow>()
   const mCodes = materialCodes(materials)
@@ -62,7 +61,7 @@ export function buildParts(
     const band = findBandingMaterial(bandingMaterials, panel.banding)
     // The row reports the cut order: the band's thickness comes off the edges
     // it runs along (see `cutSize`).
-    const cut = cutSize(panel, band, bandingMilling)
+    const cut = cutSize(panel, band)
     const [length, width] = [grid(cut.length), grid(cut.width)].sort((a, b) => b - a)
     const thickness = grid(panel.thickness)
     const material = findMaterial(materials, panel.materialId)
@@ -104,7 +103,7 @@ export function buildParts(
             code: bCodes.get(band.id) ?? '—',
             name: band.name,
             thickness: band.thickness,
-            metres: bandingMeters(panel, band, bandingMilling) / 1000,
+            metres: bandingMeters(panel, band) / 1000,
           },
         }),
       })

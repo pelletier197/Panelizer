@@ -19,7 +19,6 @@ export const pickDesign = (s: Design): Design => ({
   precision: s.precision,
   kerf: s.kerf,
   margin: s.margin,
-  bandingMilling: s.bandingMilling,
   cutStyle: s.cutStyle,
 })
 

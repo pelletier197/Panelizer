@@ -14,7 +14,7 @@ import {
 import { DEFAULT_CUT_STYLE, type CutStyle } from './nesting'
 
 const FORMAT = 'panelizer'
-const VERSION = 2
+const VERSION = 3
 
 /** Default saw kerf and sheet trim margin (mm), used for cutlist nesting. */
 export const DEFAULT_KERF = 3
@@ -44,10 +44,6 @@ export interface Design {
   kerf: number
   /** Trim margin (mm) kept clear around the edge of each sheet. */
   margin: number
-  /** The factory's edge-bander milling (mm): what stands around the perimeter
-   *  when the panel is milled to its finished size. Only a band thicker than
-   *  this is compensated for in the cut order. */
-  bandingMilling: number
   /** How the cutlist lays parts out: saw-friendly straight cuts, or free. */
   cutStyle: CutStyle
 }
@@ -69,7 +65,6 @@ export function serialize({
   precision,
   kerf,
   margin,
-  bandingMilling,
   cutStyle,
 }: Design): DesignFile {
   return {
@@ -80,7 +75,6 @@ export function serialize({
     precision,
     kerf,
     margin,
-    bandingMilling,
     cutStyle,
     materials,
     stocks,
@@ -101,7 +95,6 @@ export function emptyDesign(): Design {
     precision: DEFAULT_PRECISION,
     kerf: DEFAULT_KERF,
     margin: DEFAULT_MARGIN,
-    bandingMilling: DEFAULT_BANDING_MILLING,
     cutStyle: DEFAULT_CUT_STYLE,
   }
 }
@@ -111,9 +104,24 @@ export function emptyDesign(): Design {
  *  version 1 — the tag and the version were written but never read until
  *  banding, so every such file is a v1 file. */
 const migrations: ((file: Record<string, unknown>) => Record<string, unknown>)[] = [
-  // 1 → 2, edge banding: back-fill the banding material list. `bandingMilling`
-  // needs no step — the parse below falls back to its default when absent.
+  // 1 → 2, edge banding: back-fill the banding material list.
   (file) => ({ ...file, bandingMaterials: Array.isArray(file.bandingMaterials) ? file.bandingMaterials : [] }),
+  // 2 → 3, per-band milling: the design-level pass stops being one number and
+  // becomes each band's own — a hand-glued band carries 0, the factory's 0.5
+  // lives on the band it was set for. The old single value seeds every band
+  // that doesn't carry one of its own.
+  (file) => {
+    const milling = nonNegativeOr(file.bandingMilling, DEFAULT_BANDING_MILLING)
+    const bandingMaterials = Array.isArray(file.bandingMaterials)
+      ? file.bandingMaterials.map((b) =>
+          b && typeof b === 'object' && typeof (b as { milling?: unknown }).milling !== 'number'
+            ? { ...b, milling }
+            : b,
+        )
+      : file.bandingMaterials
+    const { bandingMilling: _dropped, ...rest } = file as Record<string, unknown> & { bandingMilling?: unknown }
+    return { ...rest, bandingMaterials }
+  },
 ]
 
 /** Parse a design file by its shape, not a format tag: as long as it has a
@@ -199,7 +207,6 @@ export function parse(json: string): Design {
     precision: positiveOr(data.precision, DEFAULT_PRECISION),
     kerf: nonNegativeOr(data.kerf, DEFAULT_KERF),
     margin: nonNegativeOr(data.margin, DEFAULT_MARGIN),
-    bandingMilling: nonNegativeOr(data.bandingMilling, DEFAULT_BANDING_MILLING),
     cutStyle: data.cutStyle === 'free' ? 'free' : DEFAULT_CUT_STYLE,
   }
 }

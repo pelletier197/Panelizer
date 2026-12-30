@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   bandingMeters,
   cutSize,
-  DEFAULT_BANDING_MILLING,
   edgesKey,
   findBandingMaterial,
   sanitizeBandingMaterial,
@@ -41,34 +40,42 @@ describe('cutSize', () => {
   it('shaves each banded edge by band − milling', () => {
     // The shop's worked example: 50×100 finished, 2 mm all round → 47×97.
     const p = panel(all(), { length: 50, width: 100 })
-    expect(cutSize(p, BAND, DEFAULT_BANDING_MILLING)).toEqual({ length: 47, width: 97 })
+    expect(cutSize(p, BAND)).toEqual({ length: 47, width: 97 })
   })
 
   it('leaves a band no thicker than the milling uncompensated', () => {
     const p = panel(all('foil04'), { length: 50, width: 100 })
-    expect(cutSize(p, TAPE, DEFAULT_BANDING_MILLING)).toEqual({ length: 50, width: 100 })
+    expect(cutSize(p, TAPE)).toEqual({ length: 50, width: 100 })
   })
 
-  it('is continuous at band = the milling value', () => {
+  it('is continuous at band = its own milling', () => {
     const p = panel(all())
-    expect(cutSize(p, BAND, 2)).toEqual({ length: 100, width: 50 })
+    expect(cutSize(p, { ...BAND, milling: 2 })).toEqual({ length: 100, width: 50 })
     // Just above it, each of the two edges on a dimension takes its shave.
-    expect(cutSize(p, BAND, 1.999)).toEqual({ length: 100 - 0.002, width: 50 - 0.002 })
+    expect(cutSize(p, { ...BAND, milling: 1.999 })).toEqual({ length: 100 - 0.002, width: 50 - 0.002 })
+  })
+
+  it('loses the full width of a hand-glued band', () => {
+    // A hand-glued band inherits none of the factory's chip-free pass: its
+    // milling is 0, so the cut loses the band's whole width on every banded
+    // edge — a 0.4 tape on a 99.5 face cuts 99.2 × 98.7.
+    const p = panel(all('foil04'), { length: 100, width: 99.5 })
+    expect(cutSize(p, { ...TAPE, milling: 0 })).toEqual({ length: 99.2, width: 98.7 })
   })
 
   it('shaves only the dimensions its banded edges run along', () => {
     // Edges 0/2 run along the length and shave the width — one at each end,
     // so both banded together take 1.5 mm each off it.
     const across = panel({ materialId: 'abs2', edges: [true, false, true, false] })
-    expect(cutSize(across, BAND, DEFAULT_BANDING_MILLING)).toEqual({ length: 100, width: 47 })
+    expect(cutSize(across, BAND)).toEqual({ length: 100, width: 47 })
     // Edges 1/3 run along the width and shave the length.
     const along = panel({ materialId: 'abs2', edges: [false, true, false, true] })
-    expect(cutSize(along, BAND, DEFAULT_BANDING_MILLING)).toEqual({ length: 97, width: 50 })
+    expect(cutSize(along, BAND)).toEqual({ length: 97, width: 50 })
   })
 
   it('is the finished size when there is no banding to speak of', () => {
-    expect(cutSize(panel(), BAND, DEFAULT_BANDING_MILLING)).toEqual({ length: 100, width: 50 })
-    expect(cutSize(panel(all()), null, DEFAULT_BANDING_MILLING)).toEqual({ length: 100, width: 50 })
+    expect(cutSize(panel(), BAND)).toEqual({ length: 100, width: 50 })
+    expect(cutSize(panel(all()), null)).toEqual({ length: 100, width: 50 })
   })
 })
 
@@ -76,12 +83,12 @@ describe('bandingMeters', () => {
   it('is the cut perimeter, not the finished one', () => {
     // 50×100 with 2 mm all round: cut 47×97 → 288 mm of band, not 300.
     const p = panel(all(), { length: 50, width: 100 })
-    expect(bandingMeters(p, BAND, DEFAULT_BANDING_MILLING)).toBe(288)
+    expect(bandingMeters(p, BAND)).toBe(288)
   })
 
   it('is zero without banding', () => {
-    expect(bandingMeters(panel(), BAND, DEFAULT_BANDING_MILLING)).toBe(0)
-    expect(bandingMeters(panel(all()), null, DEFAULT_BANDING_MILLING)).toBe(0)
+    expect(bandingMeters(panel(), BAND)).toBe(0)
+    expect(bandingMeters(panel(all()), null)).toBe(0)
   })
 })
 

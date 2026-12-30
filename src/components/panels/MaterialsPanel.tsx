@@ -11,6 +11,7 @@ import { usePhotos } from '../viewport/photos'
 import { usePersistentState } from '../../hooks/usePersistentState'
 import { isHexColor } from '../../lib/finishes'
 import { bandingCodes, materialCodes } from '../../lib/materialCodes'
+import { DEFAULT_BANDING_MILLING } from '../../lib/banding'
 import { plural } from '../../lib/plural'
 import { useState } from 'react'
 
@@ -38,8 +39,6 @@ export function MaterialsPanel() {
   const updateBandingMaterial = useDesignStore((s) => s.updateBandingMaterial)
   const moveBandingMaterial = useDesignStore((s) => s.moveBandingMaterial)
   const removeBandingMaterial = useDesignStore((s) => s.removeBandingMaterial)
-  const bandingMilling = useDesignStore((s) => s.bandingMilling)
-  const setBandingMilling = useDesignStore((s) => s.setBandingMilling)
   const panels = useDesignStore((s) => s.panels)
   const unit = useDesignStore((s) => s.unit)
   const precision = useDesignStore((s) => s.precision)
@@ -190,18 +189,19 @@ export function MaterialsPanel() {
                     </span>
 
                     {/* Not the saw's kerf: the factory's chip-free pass around each
-                        glued edge. Only a band thicker than this is compensated
-                        for. */}
+                        glued edge — per band, because a band glued by hand
+                        inherits none of it. Only a band thicker than this is
+                        compensated for. */}
                     <span className="w-16 shrink-0">
                       <MeasurementInput
                         stacked
                         label="Milling"
-                        description="The chip-free glue-area pass the factory's edge-bander leaves around the perimeter. A band thicker than this stands proud and gets trimmed flush, so the cut order loses band − milling per banded edge; a thinner tape's few tenths stay on the edge and nothing is compensated."
-                        value={bandingMilling}
+                        description="The chip-free glue-area pass the factory's edge-bander leaves around the perimeter. A band thicker than this stands proud and gets trimmed flush, so the cut order loses band − milling per banded edge; a thinner tape's few tenths stay on the edge and nothing is compensated. A band glued by hand carries 0."
+                        value={b.milling ?? DEFAULT_BANDING_MILLING}
                         unit={unit}
                         precision={precision}
                         min={0}
-                        onChange={setBandingMilling}
+                        onChange={(v) => updateBandingMaterial(b.id, { milling: v })}
                       />
                     </span>
 

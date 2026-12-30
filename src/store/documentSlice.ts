@@ -43,7 +43,7 @@ export interface DocumentSlice {
   fixPrecision: () => void
   setKerf: (mm: number) => void
   setMargin: (mm: number) => void
-  setBandingMilling: (mm: number) => void
+
   setCutStyle: (style: CutStyle) => void
   /** Rename the project (one undo step, like any other edit). */
   setName: (name: string) => void
@@ -140,7 +140,6 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
   },
   setKerf: (kerf) => commit({ kerf: Math.max(0, kerf) }),
   setMargin: (margin) => commit({ margin: Math.max(0, margin) }),
-  setBandingMilling: (bandingMilling) => commit({ bandingMilling: Math.max(0, bandingMilling) }),
   setCutStyle: (cutStyle) => commit({ cutStyle }),
 
   setName: (name) => commit({ name }),

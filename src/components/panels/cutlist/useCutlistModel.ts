@@ -59,7 +59,7 @@ function useNesting(enabled: boolean, ...args: Parameters<typeof generateCutlist
     [],
   )
 
-  const [panels, materials, stocks, kerf, margin, bandingMilling, options] = args
+  const [panels, materials, stocks, kerf, margin, options] = args
   const style = options?.style
   // The packer cuts banded panels at their own band's cut size, so the band
   // list has to travel with the request — and a change to it has to re-pack.
@@ -67,7 +67,7 @@ function useNesting(enabled: boolean, ...args: Parameters<typeof generateCutlist
 
   useEffect(() => {
     if (!enabled) return
-    const request = [panels, materials, stocks, kerf, margin, bandingMilling, { style, bandingMaterials }] as Parameters<
+    const request = [panels, materials, stocks, kerf, margin, { style, bandingMaterials }] as Parameters<
       typeof generateCutlist
     >
     const id = ++latest.current
@@ -88,7 +88,7 @@ function useNesting(enabled: boolean, ...args: Parameters<typeof generateCutlist
     } else {
       setState({ result: generateCutlist(...request), pending: false })
     }
-  }, [enabled, panels, materials, stocks, kerf, margin, bandingMilling, style, bandingMaterials])
+  }, [enabled, panels, materials, stocks, kerf, margin, style, bandingMaterials])
 
   return state
 }
@@ -108,20 +108,19 @@ export function useCutlistModel(open: boolean) {
   const precision = useDesignStore((s) => s.precision)
   const kerf = useDesignStore((s) => s.kerf)
   const margin = useDesignStore((s) => s.margin)
-  const bandingMilling = useDesignStore((s) => s.bandingMilling)
   const cutStyle = useDesignStore((s) => s.cutStyle)
 
   // Parts flagged "already cut" are dropped before nesting, but still listed in
   // the grain editor (dimmed) so they can be re-enabled.
   const toCut = useMemo(() => panels.filter((p) => !p.excludeFromCutlist), [panels])
-  const { result, pending } = useNesting(open, toCut, materials, stocks, kerf, margin, bandingMilling, {
+  const { result, pending } = useNesting(open, toCut, materials, stocks, kerf, margin, {
     style: cutStyle,
     bandingMaterials,
   })
 
   const parts = useMemo(
-    () => buildParts(panels, materials, bandingMaterials, unit, precision, bandingMilling),
-    [panels, materials, bandingMaterials, unit, precision, bandingMilling],
+    () => buildParts(panels, materials, bandingMaterials, unit, precision),
+    [panels, materials, bandingMaterials, unit, precision],
   )
 
   const grainGroups = useMemo(() => {
@@ -174,8 +173,8 @@ export function useCutlistModel(open: boolean) {
   // included panels rather than filtering `parts`, whose rows mix cut and
   // uncut copies of the same part.
   const cutParts = useMemo(
-    () => buildParts(toCut, materials, bandingMaterials, unit, precision, bandingMilling),
-    [toCut, materials, bandingMaterials, unit, precision, bandingMilling],
+    () => buildParts(toCut, materials, bandingMaterials, unit, precision),
+    [toCut, materials, bandingMaterials, unit, precision],
   )
 
   return {

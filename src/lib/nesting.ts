@@ -306,7 +306,6 @@ export function generateCutlist(
   stocks: Stock[],
   kerf: number,
   margin: number,
-  bandingMilling: number,
   { style = DEFAULT_CUT_STYLE, bandingMaterials = [] }: CutlistOptions = {},
 ): CutlistResult {
   const groups: StockGroup[] = []
@@ -320,7 +319,7 @@ export function generateCutlist(
   const cutPanels = panels.map((panel) => {
     const band = panel.banding ? byBandId.get(panel.banding.materialId) : undefined
     if (!band) return panel
-    const cut = cutSize(panel, band, bandingMilling)
+    const cut = cutSize(panel, band)
     return cut.length === panel.length && cut.width === panel.width
       ? panel
       : { ...panel, length: cut.length, width: cut.width }

@@ -44,7 +44,6 @@ const design = (over: Partial<Design> = {}): Design => ({
   precision: DEFAULT_PRECISION,
   kerf: DEFAULT_KERF,
   margin: DEFAULT_MARGIN,
-  bandingMilling: DEFAULT_BANDING_MILLING,
   cutStyle: 'guillotine',
   ...over,
 })
@@ -53,7 +52,7 @@ describe('serialize', () => {
   it('stamps the format tag and version', () => {
     const file = serialize(design())
     expect(file.format).toBe('panelizer')
-    expect(file.version).toBe(2)
+    expect(file.version).toBe(3)
   })
 
   it('round-trips through parse unchanged', () => {
@@ -323,15 +322,31 @@ describe('parse — edge banding', () => {
         serialize(
           design({
             panels: [panel({ banding: { materialId: 'abs2', edges: ALL } })],
-            bandingMaterials: [BAND],
-            bandingMilling: 1,
+            bandingMaterials: [{ ...BAND, milling: 1 }],
           }),
         ),
       ),
     )
-    expect(d.bandingMaterials).toEqual([BAND])
-    expect(d.bandingMilling).toBe(1)
+    expect(d.bandingMaterials).toEqual([{ ...BAND, milling: 1 }])
     expect(d.panels[0].banding).toEqual({ materialId: 'abs2', edges: ALL })
+  })
+
+  it('seeds every band with the design-level milling on a v2 file', () => {
+    // The v2 shape: one design-wide pass, no per-band milling.
+    const v2 = serialize(design({ bandingMaterials: [BAND] })) as unknown as Record<string, unknown>
+    v2.version = 2
+    v2.bandingMilling = 1
+    const d = parse(JSON.stringify(v2))
+    expect(d.bandingMaterials).toEqual([{ ...BAND, milling: 1 }])
+    expect('bandingMilling' in (d as object)).toBe(false)
+  })
+
+  it('falls back to the default milling when a v2 file carries none', () => {
+    const v2 = serialize(design({ bandingMaterials: [BAND] })) as unknown as Record<string, unknown>
+    v2.version = 2
+    delete v2.bandingMilling
+    const d = parse(JSON.stringify(v2))
+    expect(d.bandingMaterials).toEqual([{ ...BAND, milling: DEFAULT_BANDING_MILLING }])
   })
 
   it('back-fills an older file through the migration chain', () => {
@@ -342,13 +357,27 @@ describe('parse — edge banding', () => {
     delete v1.bandingMilling
     const d = parse(JSON.stringify(v1))
     expect(d.bandingMaterials).toEqual([])
-    expect(d.bandingMilling).toBe(DEFAULT_BANDING_MILLING)
     expect(d.panels).toHaveLength(1)
   })
 
+  it('keeps a bands own milling and drops an unusable one', () => {
+    const d = parse(
+      JSON.stringify({
+        panels: [],
+        bandingMaterials: [
+          { ...BAND, id: 'hand', milling: 0 },
+          { ...BAND, id: 'bad', milling: -1 },
+        ],
+      }),
+    )
+    expect(d.bandingMaterials.map((b) => b.milling)).toEqual([0, undefined])
+  })
+
   it('drops a banding material without a usable thickness', () => {
+    // Versionless means v2: the migration seeds every band with the default
+    // milling, so BAND comes back carrying it.
     const d = parse(JSON.stringify({ panels: [], bandingMaterials: [{ id: 'a', color: '#123456' }, BAND] }))
-    expect(d.bandingMaterials).toEqual([BAND])
+    expect(d.bandingMaterials).toEqual([{ ...BAND, milling: DEFAULT_BANDING_MILLING }])
   })
 
   it('keeps banding whose material is in the file', () => {

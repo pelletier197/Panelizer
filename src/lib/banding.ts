@@ -10,11 +10,12 @@ import { SAME_PART, SAME_SQUARE_PART } from './rounding'
  *
  * The panel's stored sizes are the FINISHED ones — the band is part of them.
  * The raw board is cut smaller so the band stands proud and gets trimmed
- * flush: the factory's edge-bander milling leaves a chip-free glue area
- * standing (`bandingMilling`, default 0.5 mm), and a band thicker than that
- * loses `band − milling` per banded edge from the cut order. A band no
- * thicker than the milling gets no compensation at all — its few tenths stay
- * on the edge (shop-tested on cut drawers).
+ * flush: the band's own milling (the factory's chip-free glue area, 0.5 mm by
+ * default) stands around the perimeter, and a band thicker than that loses
+ * `band − milling` per banded edge from the cut order. A band no thicker than
+ * its milling gets no compensation at all — its few tenths stay on the edge
+ * (shop-tested on cut drawers); a band glued by hand carries milling 0 and
+ * loses its full width.
  *
  * Edges follow the face's corner numbering (see `lib/rounding.ts`): edge *i*
  * runs from corner *i* to corner *i+1* (mod 4). Edges 0 and 2 run along the
@@ -33,15 +34,23 @@ export interface BandingMaterial {
   color: string
   /** Band thickness (mm) — the one field a material doesn't carry. */
   thickness: number
+  /** The chip-free glue-area pass (mm) for THIS band: what the router leaves
+   *  standing around the perimeter when the panel is milled to its finished
+   *  size. Only a band thicker than this is compensated for in the cut order.
+   *  A factory band carries the supplier's pass (0.5 mm); a band glued by
+   *  hand inherits none of it — set 0 and the cut loses the band's full
+   *  width. Absent means {@link DEFAULT_BANDING_MILLING}. */
+  milling?: number
   /** Absent means a flat colour, as materials had before finishes. */
   finish?: Finish
   /** The pattern within the finish (`oak`, `willow`…); absent means its first. */
   variant?: string
 }
 
-/** The factory's chip-free glue-area pass (mm): what the router leaves
- *  standing around the perimeter when it mills the panel to its finished size.
- *  Only a band thicker than this is compensated for in the cut order. */
+/** The default chip-free glue-area pass (mm) for a band that doesn't carry
+ *  one of its own: what the router leaves standing around the perimeter when
+ *  it mills the panel to its finished size. Only a band thicker than this is
+ *  compensated for in the cut order. */
 export const DEFAULT_BANDING_MILLING = 0.5
 
 /**
@@ -65,6 +74,9 @@ export function sanitizeBandingMaterial(value: unknown, index: number): BandingM
     const variant = variantOf(m.finish, typeof m.variant === 'string' ? m.variant : undefined)
     if (variant) band.variant = variant.id
   }
+  if (typeof m.milling === 'number' && Number.isFinite(m.milling) && m.milling >= 0) {
+    band.milling = m.milling
+  }
   return band
 }
 
@@ -77,6 +89,7 @@ export function createBandingMaterial(existingCount: number): BandingMaterial {
     name: 'New banding',
     color: MATERIAL_COLORS[existingCount % MATERIAL_COLORS.length],
     thickness: 2,
+    milling: DEFAULT_BANDING_MILLING,
   }
 }
 
@@ -93,18 +106,18 @@ export function findBandingMaterial(
 /**
  * The CUT ORDER's size: what the raw board is sawn to, so the band stands
  * proud of it and trims flush to the finished size. Every banded edge
- * subtracts `band − bandingMilling` from the dimension it runs along, and
- * only when the band is thicker than the milling (a thinner tape's few
+ * subtracts `band − milling` from the dimension it runs along, and only when
+ * the band is thicker than the band's own milling (a thinner tape's few
  * tenths stay on the edge — no compensation at all). Both branches meet at
- * zero when band = milling.
+ * zero when band = milling. A hand-glued band carries milling 0 and loses
+ * its full width.
  */
 export function cutSize(
   panel: Pick<Panel, 'length' | 'width' | 'banding'>,
   band: BandingMaterial | null | undefined,
-  bandingMilling: number,
 ): { length: number; width: number } {
   if (!band || !panel.banding) return { length: panel.length, width: panel.width }
-  const shave = band.thickness - bandingMilling
+  const shave = band.thickness - (band.milling ?? DEFAULT_BANDING_MILLING)
   if (shave <= 0) return { length: panel.length, width: panel.width }
   const [e0, e1, e2, e3] = panel.banding.edges
   // Every banded edge takes its shave off the dimension it runs along — and a
@@ -128,10 +141,9 @@ export function cutSize(
 export function bandingMeters(
   panel: Pick<Panel, 'length' | 'width' | 'banding'>,
   band: BandingMaterial | null | undefined,
-  bandingMilling: number,
 ): number {
   if (!band || !panel.banding) return 0
-  const cut = cutSize(panel, band, bandingMilling)
+  const cut = cutSize(panel, band)
   return 2 * (cut.length + cut.width)
 }
 
