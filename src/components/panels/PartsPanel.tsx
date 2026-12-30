@@ -92,14 +92,14 @@ export function PartsPanel() {
               (overflow-hidden in NUM/TXT), so a header wider than its
               column is cut, never merged into its neighbour's. */}
           <colgroup>
-            <col className="w-6" />
             <col className="w-5" />
-            <col className="w-8" />
+            <col className="w-4" />
+            <col className="w-[2.25rem]" />
             <col />
-            <col className="w-[5.25rem]" />
+            <col className="w-[4.75rem]" />
             <col className="w-12" />
             <col className="w-[3.25rem]" />
-            <col className="w-[3.25rem]" />
+            <col className="w-11" />
           </colgroup>
           <thead>
             <tr className="label-micro border-b border-edge-strong">
@@ -120,7 +120,7 @@ export function PartsPanel() {
                   The headers are shortened with them: "MATERIAL" and
                   "BANDING" at label-micro merged into one word across the
                   narrow columns. */}
-              <th className={TXT}>Mat.</th>
+              <th className={TXT}>Mat</th>
               <th className={TXT}>Band</th>
             </tr>
           </thead>
