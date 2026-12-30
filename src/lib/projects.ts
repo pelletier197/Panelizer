@@ -1,3 +1,4 @@
+import { newId } from './id'
 import { emptyDesign, parse, serialize, type Design } from './persistence'
 
 /**
@@ -118,7 +119,7 @@ export function setCurrentProject(id: string): void {
 }
 
 export function newProjectId(): string {
-  return crypto.randomUUID()
+  return newId()
 }
 
 /**

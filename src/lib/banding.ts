@@ -1,3 +1,4 @@
+import { newId } from './id'
 import type { Banding, Panel } from '../types/panel'
 import { isFinish, isHexColor, variantOf, type Finish } from './finishes'
 import { MATERIAL_COLORS } from './materials'
@@ -72,7 +73,7 @@ export function sanitizeBandingMaterial(value: unknown, index: number): BandingM
  *  in. Name and thickness are edited on the row it lands on. */
 export function createBandingMaterial(existingCount: number): BandingMaterial {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: 'New banding',
     color: MATERIAL_COLORS[existingCount % MATERIAL_COLORS.length],
     thickness: 2,

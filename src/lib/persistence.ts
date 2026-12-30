@@ -1,3 +1,4 @@
+import { newId } from './id'
 import type { Cut, Panel } from '../types/panel'
 import { defaultGrain } from '../types/panel'
 import type { Material } from './materials'
@@ -160,7 +161,7 @@ export function parse(json: string): Design {
   const panels = data.panels!.filter(isUsablePanel).map((p) => {
     const panel: Panel = {
       ...p,
-      id: typeof p.id === 'string' && p.id ? p.id : crypto.randomUUID(),
+      id: typeof p.id === 'string' && p.id ? p.id : newId(),
       name: typeof p.name === 'string' ? p.name : 'Panel',
       materialId: findMaterial(materials, p.materialId).id,
       grain: GRAINS.includes(p.grain) ? p.grain : defaultGrain(p.length, p.width),

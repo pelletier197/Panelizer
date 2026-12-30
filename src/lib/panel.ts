@@ -1,3 +1,4 @@
+import { newId } from './id'
 import type { Panel } from '../types/panel'
 import { defaultGrain } from '../types/panel'
 import { DEFAULT_MATERIAL } from './materials'
@@ -24,7 +25,7 @@ export function defaultThinThickness(unit: Unit): number {
  *  edge unless the overrides set it explicitly. */
 export function createPanel(overrides: Partial<Panel> = {}): Panel {
   const base: Panel = {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: 'Panel',
     normal: 'z',
     length: 600,

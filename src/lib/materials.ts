@@ -1,3 +1,4 @@
+import { newId } from './id'
 import { isFinish, isHexColor, variantOf, type Finish } from './finishes'
 
 /** How a material's edges look where no band covers them: `'same'` keeps the
@@ -80,7 +81,7 @@ export const defaultMaterials = (): Material[] => [{ ...DEFAULT_MATERIAL }]
 
 export function createMaterial(existingCount: number): Material {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: 'New material',
     color: MATERIAL_COLORS[existingCount % MATERIAL_COLORS.length],
   }
