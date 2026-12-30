@@ -281,13 +281,11 @@ function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
 /**
  * Regroups a geometry's triangles into material groups — 0 the faces,
  * 1..4 the panel's edges, 5..8 a banded edge's band (edge *e*'s band takes
- * 5+*e*) — rewriting the attributes unindexed so each group is one
- * contiguous run. BoxGeometry's six groups and the extrusion's two are
- * replaced wholesale: the mesh takes a material array, the face look plus
- * one per edge (plus one per band). A banded edge's wall straddles the
- * whole thickness, so `split` clips it at the band's inner boundary: the
- * outer part becomes the band's own material, the inner part stays the
- * raw edge's. Returns the class of every vertex, for the UV pass.
+ * 5+*e*), replacing BoxGeometry's six groups and the extrusion's two
+ * wholesale: the mesh takes a material array, the face look plus one per
+ * edge and one per band. Banding is flush — the band covers the panel's
+ * whole thickness — so a banded edge's wall goes to its band group whole.
+ * Returns the class of every vertex, for the UV pass.
  */
 /** One flat triangle by position, with the face normal its vertices share. */
 interface FlatTri {
@@ -295,19 +293,7 @@ interface FlatTri {
   n: Vector3
 }
 
-/** Where a banded edge's band begins: the band covers the outer
- *  `bandThickness` of the panel's thickness, on the +thickness side; below
- *  it, towards the panel's centre, the raw edge shows. */
-interface BandSplit {
-  /** The world axis the thickness runs along. */
-  axis: 0 | 1 | 2
-  /** The clip plane, in metres from the panel's centre. */
-  boundary: number
-  /** Which edges carry banding. */
-  banded: readonly boolean[]
-}
-
-function groupByEdge(geometry: BufferGeometry, classes: number[], split?: BandSplit): Uint8Array {
+function groupByEdge(geometry: BufferGeometry, classes: number[], banded?: readonly boolean[]): Uint8Array {
   const index = geometry.getIndex()
   const position = geometry.getAttribute('position')
   const normalAttr = geometry.getAttribute('normal')
@@ -316,40 +302,14 @@ function groupByEdge(geometry: BufferGeometry, classes: number[], split?: BandSp
   const vert = (vi: number) => new Vector3().fromBufferAttribute(position, vi)
   const nor = (vi: number) => new Vector3().fromBufferAttribute(normalAttr, vi)
 
-  /** A triangle clipped against the band's plane, keeping one side
-   *  (`keep` 1: the band's, −1: the raw edge's) — Sutherland–Hodgman on one
-   *  plane, so a straddling triangle yields a triangle and a quad. */
-  const clip = (tri: number[], keep: 1 | -1): Vector3[] => {
-    const pts = tri.map(vert)
-    const d = pts.map((p) => p.getComponent(split!.axis) - split!.boundary)
-    const out: Vector3[] = []
-    for (let i = 0; i < 3; i++) {
-      const j = (i + 1) % 3
-      const dp = d[i] * keep
-      const dq = d[j] * keep
-      if (dp >= -1e-6) out.push(pts[i])
-      if (dp > 1e-6 !== dq > 1e-6) out.push(pts[i].clone().lerp(pts[j], d[i] / (d[i] - d[j])))
-    }
-    return out
-  }
-
   const flat: FlatTri[][] = Array.from({ length: 9 }, () => [])
   for (let t = 0; t < triCount; t++) {
     const cls = classes[t]
     const tri = [at(t, 0), at(t, 1), at(t, 2)]
-    const n = nor(tri[0])
     const edge = cls - 1
-    if (split && edge >= 0 && edge < 4 && split.banded[edge]) {
-      for (const [keep, bucket] of [
-        [1, 5 + edge],
-        [-1, cls],
-      ] as const) {
-        const pts = clip(tri, keep)
-        for (let i = 1; i + 1 < pts.length; i++) flat[bucket].push({ p: [pts[0], pts[i], pts[i + 1]], n })
-      }
-    } else {
-      flat[cls].push({ p: tri.map(vert), n })
-    }
+    // A banded edge's whole wall is the band's.
+    const bucket = banded && edge >= 0 && edge < 4 && banded[edge] ? 5 + edge : cls
+    flat[bucket].push({ p: tri.map(vert), n: nor(tri[0]) })
   }
 
   const total = flat.reduce((n, tris) => n + tris.length * 3, 0)
@@ -380,17 +340,14 @@ function groupByEdge(geometry: BufferGeometry, classes: number[], split?: BandSp
 /** How a panel's edges are to be drawn, from the caller that knows the
  *  design (see `PanelMesh`). */
 export interface PanelEdgeInfo {
-  /** Which of the four edges carry banding (`Panel.banding.edges`). */
+  /** Which of the four edges carry banding (`Panel.banding.edges`). A
+   *  banded edge's whole wall is drawn as the band — flush banding covers
+   *  the panel's full thickness; the band's own thickness matters to the
+   *  snapping and the cutlist, not to the drawing. */
   bandEdges?: readonly boolean[]
   /** The material's raw-edge look; `'plies'` / `'chip'` texture the
-   *  unbanded edges' side faces — and the inner thickness of a banded
-   *  edge's wall, below the band. */
+   *  unbanded edges' side faces. */
   edgeLook?: EdgeLook
-  /** The banding material's thickness (mm). With `bandEdges`, the wall is
-   *  clipped at the band's inner boundary so the band draws as a strip of
-   *  its own (material 5+*e*) over the outer `bandThickness`, the raw edge
-   *  showing on the rest. */
-  bandThickness?: number
 }
 
 /**
@@ -410,19 +367,8 @@ export function panelGeometry(
   const geometry = solid
     ? cutPanelGeometry(panel, solid, (cutClasses = []))
     : (roundedPanelGeometry(panel) ?? new BoxGeometry(...toMetres(panelBoxSize(panel as Panel))))
-  const split: BandSplit | undefined =
-    edges?.bandThickness !== undefined && edges.bandEdges?.some(Boolean)
-      ? {
-          axis: axisOf(panel.normal, 'thickness'),
-          boundary: (panel.thickness / 2 - edges.bandThickness) * MM_TO_M,
-          banded: edges.bandEdges,
-        }
-      : undefined
-  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), split)
-  applyPanelUVs(geometry, panel, {
-    classes: vertexClasses,
-    bandShare: split ? edges!.bandThickness! / panel.thickness : undefined,
-    ...edges,
-  })
+  const banded = edges?.bandEdges?.some(Boolean) ? edges.bandEdges : undefined
+  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), banded)
+  applyPanelUVs(geometry, panel, { classes: vertexClasses, ...edges })
   return geometry
 }

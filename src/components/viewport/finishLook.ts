@@ -315,7 +315,8 @@ function offsetFor(id: string): [number, number] {
  * or the material's plies / chip look — is mapped differently instead: u
  * along the edge's own axis (the stripe's grain follows the edge), v
  * normalised to [0, 1] across the thickness, so the shading lands once, top
- * to bottom, whatever the panel's thickness.
+ * to bottom, whatever the panel's thickness. A banded edge's whole wall is
+ * the band (flush banding), so its stripe spans the full thickness too.
  */
 export interface PanelUVs {
   /** Per-vertex class (0 a face, 1..4 an edge, 5..8 a banded edge's band —
@@ -326,10 +327,6 @@ export interface PanelUVs {
    *  caller that knows the design (see panelGeometry's `PanelEdgeInfo`). */
   bandEdges?: readonly boolean[]
   edgeLook?: EdgeLook
-  /** The band's share of the panel's thickness (0..1): band-class vertices
-   *  remap v into [0, 1] across just the band, so the roundover shading
-   *  lands once over the strip however thick the panel is. */
-  bandShare?: number
 }
 
 export function applyPanelUVs(
@@ -357,12 +354,10 @@ export function applyPanelUVs(
     const edge = (cls >= 5 ? cls - 5 : cls - 1)
     if (edge >= 0 && strip(edge)) {
       // u along the edge's own axis, v across the thickness in [0, 1] —
-      // or, on the band's own triangles, across just the band.
+      // the band's wall spans the full thickness, like a raw edge's.
       const axis = EDGE_DIRS[edge][0] !== 0 ? lengthAxis : widthAxis
       uv[i * 2] = position.getComponent(i, axis) + ou
-      let v = position.getComponent(i, thick) / thickM + 0.5
-      if (cls >= 5 && uvs?.bandShare) v = Math.min(1, Math.max(0, (v - (1 - uvs.bandShare)) / uvs.bandShare))
-      uv[i * 2 + 1] = v
+      uv[i * 2 + 1] = position.getComponent(i, thick) / thickM + 0.5
       continue
     }
     const n = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]

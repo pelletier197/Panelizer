@@ -124,7 +124,7 @@ describe('panelGeometry — edge groups', () => {
     expect(geometry.getAttribute('position').count).toBe(before.getAttribute('position').count)
   })
 
-  it('strip-maps an unbanded edge: v across the thickness in [0, 1]', () => {
+  it('strip-maps the banded edge: v across the thickness in [0, 1]', () => {
     const geometry = panelGeometry(panel({}), null, { bandEdges: [true, false, false, false] })
     const uv = geometry.getAttribute('uv')
     const inGroup = (material: number) => {
@@ -133,10 +133,10 @@ describe('panelGeometry — edge groups', () => {
       for (let i = g.start; i < g.start + g.count; i++) verts.push(i)
       return verts
     }
-    // No band thickness given, so nothing splits: the banded edge (edge 0,
-    // EDGE_DIRS[0] = (0, −1): u runs along y) keeps one group, strip-mapped
-    // across the whole thickness: v ∈ {0, 1}.
-    const band = inGroup(1).map((v) => uv.getY(v))
+    // The banded edge (edge 0, EDGE_DIRS[0] = (0, −1): u runs along y) keeps
+    // one group — its band, flush over the whole thickness — strip-mapped:
+    // v ∈ {0, 1}.
+    const band = inGroup(5).map((v) => uv.getY(v))
     expect(Math.min(...band)).toBeCloseTo(0)
     expect(Math.max(...band)).toBeCloseTo(1)
     // An unbanded edge keeps the old metre-based mapping: its v runs along
@@ -146,56 +146,48 @@ describe('panelGeometry — edge groups', () => {
   })
 })
 
-describe('panelGeometry — the band strip', () => {
-  // An 18 mm panel with a 2 mm band on edge 0: the wall clips at 7 mm from
-  // the centre, the band taking the outer 2 mm on the +thickness side.
-  const banded = () =>
-    panelGeometry(panel({}), null, { bandEdges: [true, false, false, false], bandThickness: 2 })
+describe('panelGeometry — the band', () => {
+  // An 18 mm panel with a 2 mm band on edge 0: banding is flush, so the
+  // band covers the whole thickness — the wall goes to the band group
+  // wholesale, and the band's own thickness matters to the snap, not here.
+  const banded = () => panelGeometry(panel({}), null, { bandEdges: [true, false, false, false] })
 
   const groupVerts = (geometry: BufferGeometry, material: number) => {
     const g = geometry.groups.find((x) => x.materialIndex === material)!
     return Array.from({ length: g.count }, (_, i) => g.start + i)
   }
 
-  it('splits the banded edge into a raw group and a band group', () => {
+  it('puts the banded edge in its band group, whole', () => {
     const geometry = banded()
-    // Face, three raw edges, edge 0's raw remainder, then edge 0's band.
-    expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1, 2, 3, 4, 5])
-    // The box's 12 triangles, plus the banded wall's 2 becoming 6 — three
-    // on each side of the clip (a triangle and a quad per side).
-    expect(geometry.groups.reduce((n, g) => n + g.count, 0)).toBe(48)
+    // Face, the three raw edges, then edge 0's band. Edge 0's raw slot is
+    // empty — the whole wall went to the band — and empty groups are
+    // skipped, so the list runs 0, 2, 3, 4, 5.
+    expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 2, 3, 4, 5])
+    // Every triangle still drawn: the box's 12, rewritten unindexed.
+    expect(geometry.groups.reduce((n, g) => n + g.count, 0)).toBe(36)
   })
 
-  it('puts the band on the +thickness side, the raw edge below it', () => {
+  it('spans the band the full thickness, facing the edge outward', () => {
     const geometry = banded()
     const pos = geometry.getAttribute('position')
     const band = groupVerts(geometry, 5).map((i) => pos.getZ(i))
-    const raw = groupVerts(geometry, 1).map((i) => pos.getZ(i))
-    // z is the thickness axis (normal 'z'); the band covers the outer 2 mm.
-    expect(Math.min(...band)).toBeCloseTo(0.007, 6)
+    // z is the thickness axis (normal 'z'): the band covers all of it.
+    expect(Math.min(...band)).toBeCloseTo(-0.009, 6)
     expect(Math.max(...band)).toBeCloseTo(0.009, 6)
-    expect(Math.min(...raw)).toBeCloseTo(-0.009, 6)
-    expect(Math.max(...raw)).toBeCloseTo(0.007, 6)
-    // Both pieces face the edge's outward direction.
     const [du, dv] = EDGE_DIRS[0]
     expect(groupNormal(geometry, 5)).toEqual([du, dv, 0])
   })
 
-  it('remaps the band v across just the band', () => {
+  it('maps the band v across the full thickness', () => {
     const geometry = banded()
     const uv = geometry.getAttribute('uv')
     const band = groupVerts(geometry, 5).map((i) => uv.getY(i))
     expect(Math.min(...band)).toBeCloseTo(0)
     expect(Math.max(...band)).toBeCloseTo(1)
-    // The raw remainder keeps the full-thickness mapping: it shows the
-    // inner 16 mm of an 18 mm span.
-    const raw = groupVerts(geometry, 1).map((i) => uv.getY(i))
-    expect(Math.max(...raw)).toBeCloseTo(16 / 18, 6)
-    expect(Math.min(...raw)).toBeCloseTo(0)
   })
 
   it('leaves an unbanded panel unsplit', () => {
-    const geometry = panelGeometry(panel({}), null, { bandEdges: [false, false, false, false], bandThickness: 2 })
+    const geometry = panelGeometry(panel({}), null, { bandEdges: [false, false, false, false] })
     expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1, 2, 3, 4])
   })
 })
