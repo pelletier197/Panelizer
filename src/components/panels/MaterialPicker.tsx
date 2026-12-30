@@ -120,6 +120,36 @@ export function MaterialPicker({
         </>
       )}
 
+      {/* A textured raw edge (plies, chip) shows the board's own wood, not
+          the face's decor — a dark-faced PAL's core is tan. Offered once the
+          edge look says the edge has a look of its own; absent means the
+          face's colour, as before. */}
+      {showEdgeLook && material.edgeLook !== undefined && material.edgeLook !== 'same' && (
+        <>
+          <MenuLabel>Edge colour</MenuLabel>
+          <div className="mx-3 grid grid-cols-6 gap-1">
+            {(variant ? [{ name: `Natural ${variant.label.toLowerCase()}`, color: variant.natural }, ...info.palette] : info.palette).map((s) => (
+              <ColorChip
+                key={s.color}
+                title={s.name}
+                selected={(material.edgeColor ?? material.color).toLowerCase() === s.color}
+                style={swatchStyle(look(s.color))}
+                onClick={() => onChange({ edgeColor: s.color })}
+              />
+            ))}
+          </div>
+          {material.edgeColor !== undefined && (
+            <button
+              type="button"
+              className="mx-3 mt-1.5 cursor-pointer self-start rounded border border-edge px-2 py-0.5 text-xs text-ink-dim hover:border-edge-strong hover:text-ink"
+              onClick={() => onChange({ edgeColor: undefined })}
+            >
+              Use the face colour
+            </button>
+          )}
+        </>
+      )}
+
       <MenuLabel>{material.finish && material.finish !== 'paint' ? 'Colour · stain' : 'Colour'}</MenuLabel>
       <div className="mx-3 grid grid-cols-6 gap-1">
         {(variant ? [{ name: `Natural ${variant.label.toLowerCase()}`, color: variant.natural }, ...info.palette] : info.palette).map((s) => (

@@ -120,8 +120,9 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
   // with the roundover shading and the glue line. A slot left null reuses
   // the face's look (an unbanded edge's band slot never renders).
   const rawEdgeLook = (): Look | null => {
-    if (material.edgeLook === 'plies') return { ...look, map: pliesTexture(thickness), color: material.color }
-    if (material.edgeLook === 'chip') return { ...look, map: chipTexture(), color: material.color }
+    const color = material.edgeColor ?? material.color
+    if (material.edgeLook === 'plies') return { ...look, map: pliesTexture(thickness), color }
+    if (material.edgeLook === 'chip') return { ...look, map: chipTexture(), color }
     return null
   }
   const edgeLooks: (Look | null)[] = [0, 1, 2, 3].map(() => (hidden ? null : rawEdgeLook()))

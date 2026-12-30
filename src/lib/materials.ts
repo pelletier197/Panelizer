@@ -24,6 +24,10 @@ export interface Material {
   variant?: string
   /** How the raw edges look; absent means `'same'` (see `EdgeLook`). */
   edgeLook?: EdgeLook
+  /** `#rrggbb` for the raw edges' own colour, where the face's would wash
+   *  them out: a dark-faced board's chipboard core is tan, plywood's plies
+   *  its own light wood — not the face's decor. Absent: the face's `color`. */
+  edgeColor?: string
 }
 
 /** Colours new materials cycle through, so each new one reads apart. */
@@ -60,6 +64,7 @@ export function sanitizeMaterial(value: unknown, index: number): Material | null
   if (typeof m.edgeLook === 'string' && EDGE_LOOKS.includes(m.edgeLook)) {
     material.edgeLook = m.edgeLook as EdgeLook
   }
+  if (isHexColor(m.edgeColor)) material.edgeColor = m.edgeColor
   return material
 }
 

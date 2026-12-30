@@ -243,6 +243,17 @@ describe('parse — materials', () => {
     expect(materials[2].edgeLook).toBeUndefined()
   })
 
+  it('keeps a usable edge colour, and drops anything else', () => {
+    const materials = parse(
+      withMaterials([
+        { id: 'a', name: 'PAL', color: '#5a4632', edgeLook: 'chip', edgeColor: '#c9a46c' },
+        { id: 'b', name: 'Bad', color: '#d9b380', edgeColor: 'tan' },
+      ]),
+    ).materials
+    expect(materials[0].edgeColor).toBe('#c9a46c')
+    expect(materials[1].edgeColor).toBeUndefined()
+  })
+
   it("falls back to the finish's first variant for an unknown one, and to paint for an unknown finish", () => {
     const [wood, unknown] = parse(
       withMaterials([
