@@ -166,22 +166,68 @@ export function pliesTexture(thicknessMm: number): DataTexture {
   return texture
 }
 
-/** Faced chipboard's raw edge: a speckle of pressed wood. */
+/** Faced chipboard's raw edge: the pressed wood's own slivers. Real PAL
+ *  shows horizontal flakes — a few millimetres long, one to three thick —
+ *  stacked with dark glue gaps between them, no linearity. The strip covers
+ *  5 cm along the edge and the panel's whole thickness across it (see
+ *  `applyPanelUVs`), so at 18 mm that's roughly 5 px per mm. */
 export function chipTexture(): DataTexture {
   const cached = strips.get('chip')
   if (cached) return cached
+  const W = 128
+  const H = 96
   const hash = (x: number, y: number) => {
     let h = Math.imul(x, 374761393) + Math.imul(y, 668265263)
     h = Math.imul(h ^ (h >>> 13), 1274126177)
     return ((h ^ (h >>> 16)) >>> 0) / 4294967295
   }
-  // A 5 cm patch of chip, so the speckle reads at the board's own scale.
+  let seed = 7
+  const rand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  // Each pixel: the flake it belongs to (−1 the glue gap) and the flake's
+  // tone. Flakes run along the edge, stacked through the thickness — their
+  // edges jagged a pixel here and there, so no two read as the same brick.
+  const flake = new Int32Array(W * H).fill(-1)
+  const tone = new Float32Array(W * H)
+  let n = 0
+  for (let y = 0; y < H; ) {
+    const bandH = 3 + Math.floor(rand() * 6) // ≈ 1–2 mm thick
+    let x = -Math.floor(rand() * 24)
+    while (x < W) {
+      const len = 10 + Math.floor(rand() * 30) // ≈ 4–16 mm long
+      const v = 0.45 + rand() * 0.55
+      for (let xx = Math.max(0, x); xx < Math.min(W, x + len); xx++) {
+        // Jagged top and bottom: each column drops or keeps a pixel.
+        const top = y + (hash(xx * 3 + n, n) < 0.3 ? 1 : 0)
+        const bottom = y + bandH - (hash(xx * 5 + n, n + 1) < 0.3 ? 1 : 0)
+        for (let yy = top; yy < bottom && yy < H; yy++) {
+          if (yy < 0) continue
+          flake[yy * W + xx] = n
+          tone[yy * W + xx] = v
+        }
+      }
+      n++
+      x += len + 1 + (rand() < 0.3 ? 1 : 0) // the glue gap
+    }
+    y += bandH + 1
+  }
   const texture = stripTexture(
-    64,
-    64,
+    W,
+    H,
     (x, y) => {
-      const r = hash(x, y)
-      return r < 0.25 ? 0.5 + 0.25 * hash(x + 7, y + 13) : 0.78 + 0.22 * r
+      const i = y * W + x
+      const f = flake[i]
+      if (f < 0) return 0.3 + 0.08 * hash(x, y) // the glue gap
+      // A flake's own grain running along it, darkened where it meets
+      // another flake or a gap.
+      const edge =
+        (x > 0 && flake[i - 1] !== f) ||
+        (x < W - 1 && flake[i + 1] !== f) ||
+        (y > 0 && flake[i - W] !== f) ||
+        (y < H - 1 && flake[i + W] !== f)
+      return tone[i] * (edge ? 0.78 : 0.88 + 0.24 * hash(x >> 1, y))
     },
     0.05,
   )

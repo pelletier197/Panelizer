@@ -49,7 +49,7 @@ describe('pliesTexture', () => {
 })
 
 describe('chipTexture', () => {
-  it('speckles, at the board\'s own scale', () => {
+  it('stacks flakes along the edge, at the board\'s own scale', () => {
     const texture = chipTexture()
     expect(texture.repeat.x).toBeCloseTo(20)
     const values = new Set<number>()
