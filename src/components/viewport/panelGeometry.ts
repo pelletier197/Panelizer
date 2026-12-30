@@ -279,54 +279,101 @@ function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
 }
 
 /**
- * Regroups a geometry's triangles into five material groups — 0 the faces,
- * 1..4 the panel's edges — rewriting the index (or the attributes, for the
- * unindexed diced shape) so each group is one contiguous run. BoxGeometry's
- * six groups and the extrusion's two are replaced wholesale: the mesh takes
- * a five-material array, the face look plus one per edge. Returns the class
- * of every vertex, for the UV pass.
+ * Regroups a geometry's triangles into material groups — 0 the faces,
+ * 1..4 the panel's edges, 5..8 a banded edge's band (edge *e*'s band takes
+ * 5+*e*) — rewriting the attributes unindexed so each group is one
+ * contiguous run. BoxGeometry's six groups and the extrusion's two are
+ * replaced wholesale: the mesh takes a material array, the face look plus
+ * one per edge (plus one per band). A banded edge's wall straddles the
+ * whole thickness, so `split` clips it at the band's inner boundary: the
+ * outer part becomes the band's own material, the inner part stays the
+ * raw edge's. Returns the class of every vertex, for the UV pass.
  */
-function groupByEdge(geometry: BufferGeometry, classes: number[]): Uint8Array {
+/** One flat triangle by position, with the face normal its vertices share. */
+interface FlatTri {
+  p: Vector3[]
+  n: Vector3
+}
+
+/** Where a banded edge's band begins: the band covers the outer
+ *  `bandThickness` of the panel's thickness, on the +thickness side; below
+ *  it, towards the panel's centre, the raw edge shows. */
+interface BandSplit {
+  /** The world axis the thickness runs along. */
+  axis: 0 | 1 | 2
+  /** The clip plane, in metres from the panel's centre. */
+  boundary: number
+  /** Which edges carry banding. */
+  banded: readonly boolean[]
+}
+
+function groupByEdge(geometry: BufferGeometry, classes: number[], split?: BandSplit): Uint8Array {
   const index = geometry.getIndex()
   const position = geometry.getAttribute('position')
-  const buckets: number[][] = [[], [], [], [], []]
-  for (let t = 0; t < classes.length; t++) {
-    for (let k = 0; k < 3; k++) {
-      buckets[classes[t]].push(index ? index.getX(t * 3 + k) : t * 3 + k)
+  const normalAttr = geometry.getAttribute('normal')
+  const triCount = (index ? index.count : position.count) / 3
+  const at = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k)
+  const vert = (vi: number) => new Vector3().fromBufferAttribute(position, vi)
+  const nor = (vi: number) => new Vector3().fromBufferAttribute(normalAttr, vi)
+
+  /** A triangle clipped against the band's plane, keeping one side
+   *  (`keep` 1: the band's, −1: the raw edge's) — Sutherland–Hodgman on one
+   *  plane, so a straddling triangle yields a triangle and a quad. */
+  const clip = (tri: number[], keep: 1 | -1): Vector3[] => {
+    const pts = tri.map(vert)
+    const d = pts.map((p) => p.getComponent(split!.axis) - split!.boundary)
+    const out: Vector3[] = []
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3
+      const dp = d[i] * keep
+      const dq = d[j] * keep
+      if (dp >= -1e-6) out.push(pts[i])
+      if (dp > 1e-6 !== dq > 1e-6) out.push(pts[i].clone().lerp(pts[j], d[i] / (d[i] - d[j])))
+    }
+    return out
+  }
+
+  const flat: FlatTri[][] = Array.from({ length: 9 }, () => [])
+  for (let t = 0; t < triCount; t++) {
+    const cls = classes[t]
+    const tri = [at(t, 0), at(t, 1), at(t, 2)]
+    const n = nor(tri[0])
+    const edge = cls - 1
+    if (split && edge >= 0 && edge < 4 && split.banded[edge]) {
+      for (const [keep, bucket] of [
+        [1, 5 + edge],
+        [-1, cls],
+      ] as const) {
+        const pts = clip(tri, keep)
+        for (let i = 1; i + 1 < pts.length; i++) flat[bucket].push({ p: [pts[0], pts[i], pts[i + 1]], n })
+      }
+    } else {
+      flat[cls].push({ p: tri.map(vert), n })
     }
   }
+
+  const total = flat.reduce((n, tris) => n + tris.length * 3, 0)
+  const newPos = new Float32Array(total * 3)
+  const newNor = new Float32Array(total * 3)
+  const vertexClasses = new Uint8Array(total)
   geometry.clearGroups()
-  const vertexClasses = new Uint8Array(position.count)
-  let start = 0
-  if (index) {
-    const order: number[] = []
-    buckets.forEach((bucket, material) => {
-      if (bucket.length === 0) return
-      order.push(...bucket)
-      geometry.addGroup(start, bucket.length, material)
-      for (const vi of bucket) vertexClasses[vi] = material
-      start += bucket.length
-    })
-    geometry.setIndex(order)
-  } else {
-    const normal = geometry.getAttribute('normal') as BufferAttribute
-    const newPos = new Float32Array(position.array.length)
-    const newNor = new Float32Array(normal.array.length)
-    let write = 0
-    buckets.forEach((bucket, material) => {
-      if (bucket.length === 0) return
-      for (const vi of bucket) {
-        newPos.set(position.array.subarray(vi * 3, vi * 3 + 3), write * 3)
-        newNor.set(normal.array.subarray(vi * 3, vi * 3 + 3), write * 3)
+  let write = 0
+  flat.forEach((tris, material) => {
+    if (tris.length === 0) return
+    const start = write
+    for (const { p, n } of tris) {
+      for (const pt of p) {
+        newPos.set([pt.x, pt.y, pt.z], write * 3)
+        newNor.set([n.x, n.y, n.z], write * 3)
         vertexClasses[write] = material
         write++
       }
-      geometry.addGroup(start, bucket.length, material)
-      start += bucket.length
-    })
-    geometry.setAttribute('position', new BufferAttribute(newPos, 3))
-    geometry.setAttribute('normal', new BufferAttribute(newNor, 3))
-  }
+    }
+    geometry.addGroup(start, write - start, material)
+  })
+  geometry.setIndex(null)
+  geometry.setAttribute('position', new BufferAttribute(newPos, 3))
+  geometry.setAttribute('normal', new BufferAttribute(newNor, 3))
   return vertexClasses
 }
 
@@ -336,15 +383,21 @@ export interface PanelEdgeInfo {
   /** Which of the four edges carry banding (`Panel.banding.edges`). */
   bandEdges?: readonly boolean[]
   /** The material's raw-edge look; `'plies'` / `'chip'` texture the
-   *  unbanded edges' side faces. */
+   *  unbanded edges' side faces — and the inner thickness of a banded
+   *  edge's wall, below the band. */
   edgeLook?: EdgeLook
+  /** The banding material's thickness (mm). With `bandEdges`, the wall is
+   *  clipped at the band's inner boundary so the band draws as a strip of
+   *  its own (material 5+*e*) over the outer `bandThickness`, the raw edge
+   *  showing on the rest. */
+  bandThickness?: number
 }
 
 /**
  * The mesh geometry for any panel: the plain box, the rounded outline when it
  * has rounded corners, or the diced shape when it has cuts (`solid`, see
- * `cutPanelGeometry`) — regrouped into a face material and one per edge,
- * with texture coordinates in metres that follow its grain (see
+ * `cutPanelGeometry`) — regrouped into a face material, one per edge, and one
+ * per band, with texture coordinates in metres that follow its grain (see
  * `applyPanelUVs`), so finishes lie the right way and a banded edge's stripe
  * runs along its edge.
  */
@@ -357,7 +410,19 @@ export function panelGeometry(
   const geometry = solid
     ? cutPanelGeometry(panel, solid, (cutClasses = []))
     : (roundedPanelGeometry(panel) ?? new BoxGeometry(...toMetres(panelBoxSize(panel as Panel))))
-  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel))
-  applyPanelUVs(geometry, panel, { classes: vertexClasses, ...edges })
+  const split: BandSplit | undefined =
+    edges?.bandThickness !== undefined && edges.bandEdges?.some(Boolean)
+      ? {
+          axis: axisOf(panel.normal, 'thickness'),
+          boundary: (panel.thickness / 2 - edges.bandThickness) * MM_TO_M,
+          banded: edges.bandEdges,
+        }
+      : undefined
+  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), split)
+  applyPanelUVs(geometry, panel, {
+    classes: vertexClasses,
+    bandShare: split ? edges!.bandThickness! / panel.thickness : undefined,
+    ...edges,
+  })
   return geometry
 }

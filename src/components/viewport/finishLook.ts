@@ -243,13 +243,18 @@ function offsetFor(id: string): [number, number] {
  * to bottom, whatever the panel's thickness.
  */
 export interface PanelUVs {
-  /** Per-vertex class (0 a face, 1..4 an edge), from the geometry's grouping
-   *  (see panelGeometry's `groupByEdge`). */
+  /** Per-vertex class (0 a face, 1..4 an edge, 5..8 a banded edge's band —
+   *  edge *e*'s band is 5+*e*), from the geometry's grouping (see
+   *  panelGeometry's `groupByEdge`). */
   classes: Uint8Array
   /** Which edges carry banding, and the material's raw-edge look — from the
    *  caller that knows the design (see panelGeometry's `PanelEdgeInfo`). */
   bandEdges?: readonly boolean[]
   edgeLook?: EdgeLook
+  /** The band's share of the panel's thickness (0..1): band-class vertices
+   *  remap v into [0, 1] across just the band, so the roundover shading
+   *  lands once over the strip however thick the panel is. */
+  bandShare?: number
 }
 
 export function applyPanelUVs(
@@ -273,12 +278,16 @@ export function applyPanelUVs(
 
   const uv = new Float32Array(position.count * 2)
   for (let i = 0; i < position.count; i++) {
-    const edge = (uvs?.classes[i] ?? 0) - 1
+    const cls = uvs?.classes[i] ?? 0
+    const edge = (cls >= 5 ? cls - 5 : cls - 1)
     if (edge >= 0 && strip(edge)) {
-      // u along the edge's own axis, v across the thickness in [0, 1].
+      // u along the edge's own axis, v across the thickness in [0, 1] —
+      // or, on the band's own triangles, across just the band.
       const axis = EDGE_DIRS[edge][0] !== 0 ? lengthAxis : widthAxis
       uv[i * 2] = position.getComponent(i, axis) + ou
-      uv[i * 2 + 1] = position.getComponent(i, thick) / thickM + 0.5
+      let v = position.getComponent(i, thick) / thickM + 0.5
+      if (cls >= 5 && uvs?.bandShare) v = Math.min(1, Math.max(0, (v - (1 - uvs.bandShare)) / uvs.bandShare))
+      uv[i * 2 + 1] = v
       continue
     }
     const n = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]

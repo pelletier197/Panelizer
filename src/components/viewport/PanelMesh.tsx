@@ -104,25 +104,31 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
           corners: cornersKey ? (cornersKey.split(',').map(Number) as Panel['corners']) : undefined,
         },
         parseSolidKey(solid),
-        { bandEdges, edgeLook: material.edgeLook },
+        { bandEdges, edgeLook: material.edgeLook, bandThickness: band?.thickness },
       ),
     // `bandEdges` keeps its identity unless the banding is edited (a move
     // spreads the panel but not the field), so it's the stable dependency.
-    [id, length, width, thickness, normal, grain, cornersKey, solid, bandEdges, material.edgeLook],
+    [id, length, width, thickness, normal, grain, cornersKey, solid, bandEdges, material.edgeLook, band?.thickness],
   )
   useEffect(() => () => geometry.dispose(), [geometry])
   const position = toMetres(panel.position)
 
-  // One look per edge: a banded edge draws the banding's decor with the
-  // roundover shading and the glue line; an unbanded one the material's
-  // raw-edge look; 'same' (or absent) reuses the face's.
-  const edgeLooks: (Look | null)[] = [0, 1, 2, 3].map((e) => {
-    if (hidden) return null
-    if (band && bandEdges?.[e]) return { ...lookOf(band), map: bandStripTexture(band) }
+  // One look per material slot, matching the geometry's groups (see
+  // panelGeometry's `groupByEdge`): 0 the face; 1..4 the edges — a banded
+  // edge's inner thickness wears the material's raw-edge look like an
+  // unbanded one; 5..8 the bands themselves, in the banding's own colour
+  // with the roundover shading and the glue line. A slot left null reuses
+  // the face's look (an unbanded edge's band slot never renders).
+  const rawEdgeLook = (): Look | null => {
     if (material.edgeLook === 'plies') return { ...look, map: pliesTexture(thickness), color: material.color }
     if (material.edgeLook === 'chip') return { ...look, map: chipTexture(), color: material.color }
     return null
-  })
+  }
+  const edgeLooks: (Look | null)[] = [0, 1, 2, 3].map(() => (hidden ? null : rawEdgeLook()))
+  const bandLooks: (Look | null)[] = [0, 1, 2, 3].map((e) =>
+    !hidden && band && bandEdges?.[e] ? { ...lookOf(band), map: bandStripTexture(band), color: band.color } : null,
+  )
+  const slots = [look, ...edgeLooks, ...bandLooks]
 
   const selectedNow = () => {
     const { panels, selectedIds } = useDesignStore.getState()
@@ -294,15 +300,16 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
         }
       >
         <primitive object={geometry} attach="geometry" />
-        {/* The face, then one material per edge — the geometry's five groups
-            (see panelGeometry). A hidden panel is a faint light-grey ghost:
-            a barely-there transparent fill so its shape still reads, but you
-            can see straight through it. The `key` forces a fresh material
-            when visibility flips — toggling `transparent` on an existing
-            material doesn't reliably take, leaving it rendering opaque — or
-            when a texture comes or goes, which needs its shader rebuilt. */}
-        {[look, ...edgeLooks].map((edge, i) => {
-          const l = edge ?? look
+        {/* The face, then one material per edge and per band — the geometry's
+            groups (see panelGeometry). A hidden panel is a faint light-grey
+            ghost: a barely-there transparent fill so its shape still reads,
+            but you can see straight through it. The `key` forces a fresh
+            material when visibility flips — toggling `transparent` on an
+            existing material doesn't reliably take, leaving it rendering
+            opaque — or when a texture comes or goes, which needs its shader
+            rebuilt. */}
+        {slots.map((slot, i) => {
+          const l = slot ?? look
           const colorKey = typeof l.color === 'string' ? l.color : l.color.getHexString()
           return (
             <meshStandardMaterial
