@@ -96,7 +96,11 @@ export function PartsPanel() {
             <col className="w-4" />
             <col className="w-[2.25rem]" />
             <col />
-            <col className="w-[4.75rem]" />
+            {/* Size's floor is the design's own longest string: "718.5 × 597"
+                with its padding, and an imperial fraction pair is wider
+                again. Measured against a test design's shorter string, this
+                column clipped the last digits. */}
+            <col className="w-[6.5rem]" />
             <col className="w-12" />
             <col className="w-[3.25rem]" />
             <col className="w-11" />
