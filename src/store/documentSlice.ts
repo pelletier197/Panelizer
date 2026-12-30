@@ -15,10 +15,15 @@ import type { Slice } from './types'
 export interface DocumentSlice {
   addMaterial: () => void
   updateMaterial: (id: string, patch: Partial<Material>) => void
+  /** Swap a material with its neighbour — the shop keeps the most-used
+   *  definitions on top. Ids travel with the entry, so panels keep the
+   *  material they name; only the display codes renumber. */
+  moveMaterial: (id: string, dir: -1 | 1) => void
   removeMaterial: (id: string) => void
 
   addBandingMaterial: () => void
   updateBandingMaterial: (id: string, patch: Partial<BandingMaterial>) => void
+  moveBandingMaterial: (id: string, dir: -1 | 1) => void
   removeBandingMaterial: (id: string) => void
 
   addStock: (materialId: string, thickness?: number) => void
@@ -53,6 +58,16 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
     commit({ materials: get().materials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
   },
 
+  moveMaterial: (id, dir) => {
+    const list = get().materials
+    const i = list.findIndex((m) => m.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= list.length) return
+    const next = [...list]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    commit({ materials: next })
+  },
+
   // A material a panel still carries can't go away — the list says so on
   // its ✕ (reassign those panels first), and the action refuses too. Stocks
   // may still reference it (the guard is the panels'); they fall back to the
@@ -74,6 +89,16 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
 
   updateBandingMaterial: (id, patch) => {
     commit({ bandingMaterials: get().bandingMaterials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
+  },
+
+  moveBandingMaterial: (id, dir) => {
+    const list = get().bandingMaterials
+    const i = list.findIndex((m) => m.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= list.length) return
+    const next = [...list]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    commit({ bandingMaterials: next })
   },
 
   // Same guard as materials: a band a panel carries stays until those panels

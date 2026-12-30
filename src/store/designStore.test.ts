@@ -245,6 +245,23 @@ describe('history', () => {
     expect(store().bandingMaterials).toEqual([])
   })
 
+  it('moving a material swaps positions; panels keep their material by id', () => {
+    useDesignStore.setState({
+      materials: [
+        { id: 'ply', name: 'Plywood', color: '#d9b380' },
+        { id: 'mrf', name: 'MDF', color: '#999' },
+      ],
+    })
+    store().updatePanel('a', { materialId: 'mrf' })
+    store().moveMaterial('mrf', -1)
+    expect(store().materials.map((m) => m.id)).toEqual(['mrf', 'ply'])
+    // The entry travelled, not the label: the panel still names MDF.
+    expect(byId('a').materialId).toBe('mrf')
+    // The ends don't move past the list.
+    store().moveMaterial('mrf', -1)
+    expect(store().materials.map((m) => m.id)).toEqual(['mrf', 'ply'])
+  })
+
   it('adds a banding material at 2 mm and updates it', () => {
     store().addBandingMaterial()
     const added = store().bandingMaterials.at(-1)!

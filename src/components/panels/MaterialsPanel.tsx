@@ -32,9 +32,11 @@ export function MaterialsPanel() {
   const addMaterial = useDesignStore((s) => s.addMaterial)
   const updateMaterial = useDesignStore((s) => s.updateMaterial)
   const removeMaterial = useDesignStore((s) => s.removeMaterial)
+  const moveMaterial = useDesignStore((s) => s.moveMaterial)
   const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   const addBandingMaterial = useDesignStore((s) => s.addBandingMaterial)
   const updateBandingMaterial = useDesignStore((s) => s.updateBandingMaterial)
+  const moveBandingMaterial = useDesignStore((s) => s.moveBandingMaterial)
   const removeBandingMaterial = useDesignStore((s) => s.removeBandingMaterial)
   const bandingMilling = useDesignStore((s) => s.bandingMilling)
   const setBandingMilling = useDesignStore((s) => s.setBandingMilling)
@@ -68,7 +70,7 @@ export function MaterialsPanel() {
         }
       >
         <div className="flex flex-col gap-1.5">
-          {materials.map((m) => {
+          {materials.map((m, i) => {
             const used = materialUsers(m.id)
             return (
               <div key={m.id}>
@@ -95,6 +97,12 @@ export function MaterialsPanel() {
                     className={CONTROL}
                     value={m.name}
                     onChange={(e) => updateMaterial(m.id, { name: e.target.value })}
+                  />
+
+                  <MoveButtons
+                    first={i === 0}
+                    last={i === materials.length - 1}
+                    onMove={(dir) => moveMaterial(m.id, dir)}
                   />
 
                   <Button
@@ -132,7 +140,7 @@ export function MaterialsPanel() {
           </Hint>
         ) : (
           <div className="flex flex-col gap-1.5">
-            {bandingMaterials.map((b) => {
+            {bandingMaterials.map((b, i) => {
               const used = bandUsers(b.id)
               return (
                 <div key={b.id}>
@@ -190,6 +198,12 @@ export function MaterialsPanel() {
                       />
                     </span>
 
+                    <MoveButtons
+                      first={i === 0}
+                      last={i === bandingMaterials.length - 1}
+                      onMove={(dir) => moveBandingMaterial(b.id, dir)}
+                    />
+
                     <Button
                       variant="dangerGhost"
                       icon
@@ -211,6 +225,22 @@ export function MaterialsPanel() {
           </div>
         )}
       </Section>
+    </>
+  )
+}
+
+/** Up/down arrows for a list row — the shop keeps the most-used definitions
+ *  on top. Ids travel with the entry, so panels keep their material; only the
+ *  codes renumber. */
+function MoveButtons({ first, last, onMove }: { first: boolean; last: boolean; onMove: (dir: -1 | 1) => void }) {
+  return (
+    <>
+      <Button variant="ghost" icon aria-label="Move up" title="Move up" disabled={first} onClick={() => onMove(-1)}>
+        ↑
+      </Button>
+      <Button variant="ghost" icon aria-label="Move down" title="Move down" disabled={last} onClick={() => onMove(1)}>
+        ↓
+      </Button>
     </>
   )
 }
