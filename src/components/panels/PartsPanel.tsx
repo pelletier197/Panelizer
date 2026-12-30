@@ -84,15 +84,20 @@ export function PartsPanel() {
         // Fixed layout: a long part name must eat into its own column and
         // truncate, never squeeze the measurements into a multi-line wrap.
         <table className="w-full table-fixed border-collapse text-[13px]">
+          {/* Fixed layout shrinks every column proportionally once their
+              widths overflow the table, so the code columns' room comes
+              from the slack around them, not just added: the codes beside
+              the swatch and the shortened headers set the floor; Part
+              absorbs what is left. */}
           <colgroup>
-            <col className="w-7" />
+            <col className="w-6" />
             <col className="w-5" />
-            <col className="w-8" />
+            <col className="w-7" />
             <col />
-            <col className="w-[6.5rem]" />
-            <col className="w-14" />
+            <col className="w-[5.25rem]" />
             <col className="w-12" />
-            <col className="w-12" />
+            <col className="w-[3.25rem]" />
+            <col className="w-[3.25rem]" />
           </colgroup>
           <thead>
             <tr className="label-micro border-b border-edge-strong">
@@ -109,9 +114,12 @@ export function PartsPanel() {
               <th className={NUM}>Thick.</th>
               {/* Material and banding show their short codes (see
                   `lib/materialCodes`); the full names ride as tooltips — a
-                  sidebar column never fit "Cant ABS 2mm Eucalipt Maro". */}
-              <th className={TXT}>Material</th>
-              <th className={TXT}>Banding</th>
+                  sidebar column never fit "Cant ABS 2mm Eucalipt Maro".
+                  The headers are shortened with them: "MATERIAL" and
+                  "BANDING" at label-micro merged into one word across the
+                  narrow columns. */}
+              <th className={TXT}>Mat.</th>
+              <th className={TXT}>Band</th>
             </tr>
           </thead>
           <tbody>
