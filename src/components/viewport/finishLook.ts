@@ -25,7 +25,7 @@ import { photoOf, stainFactor } from './photos'
  *  the board's core is tan whatever the face wears — a dark-faced PAL's edge
  *  is not the face's dark. An edge colour tints over this (see
  *  `panelSlotLooks`); the picker's first Edge colour cell shows it. */
-export const RAW_EDGE = '#a8845a'
+export const RAW_EDGE = '#a89781'
 
 /**
  * How a material is drawn on a panel: its colour, the finish's texture and

@@ -131,7 +131,7 @@ export function MaterialPicker({
           <MenuLabel>Edge colour</MenuLabel>
           <div className="mx-3 grid grid-cols-6 gap-1">
             <ColorChip
-              title="Edge grain"
+              title="No Stain"
               selected={material.edgeColor === undefined}
               style={edgeGrainSwatch(material.edgeLook)}
               onClick={() => onChange({ edgeColor: undefined })}
