@@ -48,9 +48,10 @@ export function MaterialsPanel() {
   const mCodes = materialCodes(materials)
   const bCodes = bandingCodes(bandingMaterials)
   // A material or band a panel still carries can't be removed (the store
-  // refuses too); its ✕ explains instead. `warned` is the row whose ✕ was
-  // pressed while still used — the message sits under that row until the
-  // panels move off it or the ✕ is pressed again.
+  // refuses too), nor can the last material; its ✕ explains instead.
+  // `warned` is the row whose ✕ was pressed while it still had a reason to
+  // stay — the message sits under that row until the reason is gone or the
+  // ✕ is pressed again.
   const [warned, setWarned] = useState<string | null>(null)
   const materialUsers = (id: string) => panels.filter((p) => p.materialId === id).length
   const bandUsers = (id: string) => panels.filter((p) => p.banding?.materialId === id).length
@@ -72,6 +73,15 @@ export function MaterialsPanel() {
         <div className="flex flex-col gap-1.5">
           {materials.map((m, i) => {
             const used = materialUsers(m.id)
+            // Two reasons the ✕ won't delete: panels still name it, or it's
+            // the last material. Either way it explains instead — the store
+            // refuses both too.
+            const why =
+              used > 0
+                ? usedWarning('Material', used)
+                : materials.length === 1
+                  ? 'The last material — add another before removing this one.'
+                  : null
             return (
               <div key={m.id}>
                 <div className="flex items-center gap-1.5">
@@ -109,16 +119,13 @@ export function MaterialsPanel() {
                     variant="dangerGhost"
                     icon
                     aria-label="Remove material"
-                    disabled={materials.length === 1}
-                    title={used > 0 ? usedWarning('Material', used) : 'Remove material'}
-                    onClick={() => (used > 0 ? setWarned(warned === m.id ? null : m.id) : removeMaterial(m.id))}
+                    title={why ?? 'Remove material'}
+                    onClick={() => (why ? setWarned(warned === m.id ? null : m.id) : removeMaterial(m.id))}
                   >
                     ✕
                   </Button>
                 </div>
-                {warned === m.id && used > 0 && (
-                  <p className="text-micro mt-1 mb-0 text-ink-dim">{usedWarning('Material', used)}</p>
-                )}
+                {warned === m.id && why && <p className="text-micro mt-1 mb-0 text-ink-dim">{why}</p>}
               </div>
             )
           })}
