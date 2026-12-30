@@ -8,11 +8,12 @@ import type { Bounds } from '../../lib/bounds'
 import { MM_TO_M, toMetres } from '../../lib/geometry'
 import { frameBounds, unionBounds } from '../../lib/framing'
 import { findMaterial, type Material } from '../../lib/materials'
+import { findBandingMaterial } from '../../lib/banding'
 import { parseSolidKey, solidKey, solidsOf } from '../../lib/cuts'
 import { downloadFile, slugify } from '../../lib/persistence'
 import { useDesignStore } from '../../store/designStore'
 import { panelGeometry } from '../viewport/panelGeometry'
-import { lookOf } from '../viewport/finishLook'
+import { lookOf, panelSlotLooks } from '../viewport/finishLook'
 import { photosLoading, usePhotos } from '../viewport/photos'
 import { useEscapeToClose } from '../panels/cutlist/useCutlistModel'
 import { Button } from '../ui/Button'
@@ -412,23 +413,42 @@ const PresentPanel = memo(function PresentPanel({
   solid: string
   material: Material
 }) {
-  const geometry = useMemo(() => panelGeometry(panel, parseSolidKey(solid)), [panel, solid])
+  const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
+  const bandEdges = panel.banding?.edges
+  const geometry = useMemo(
+    () =>
+      panelGeometry(panel, parseSolidKey(solid), {
+        bandEdges,
+        edgeLook: material.edgeLook,
+        bandThickness: band?.thickness,
+      }),
+    [panel, solid, material, bandEdges, band?.thickness],
+  )
   useEffect(() => () => geometry.dispose(), [geometry])
   usePhotos() // re-render when the finish's photo arrives
-  const look = lookOf(material, true)
+  const slots = panelSlotLooks(lookOf(material, true), panel, material, bandingMaterials, true)
   return (
     <mesh geometry={geometry} position={toMetres(panel.position)} castShadow receiveShadow>
-      <meshStandardMaterial
-        // A texture coming or going needs the shader rebuilt.
-        key={`${look.map?.uuid ?? 'flat'}:${look.normalMap?.uuid ?? ''}:${look.roughnessMap?.uuid ?? ''}`}
-        color={look.color}
-        map={look.map}
-        normalMap={look.normalMap}
-        normalScale={look.normalScale}
-        roughnessMap={look.roughnessMap}
-        roughness={look.roughness}
-        metalness={look.metalness}
-      />
+      {/* The face, then one material per edge and per band — the geometry's
+          groups (see panelGeometry), as in the editing viewport. */}
+      {slots.map((slot, i) => {
+        const l = slot ?? slots[0]!
+        return (
+          <meshStandardMaterial
+            // A texture coming or going needs the shader rebuilt.
+            key={`${i}:${l.map?.uuid ?? 'flat'}:${l.normalMap?.uuid ?? ''}:${l.roughnessMap?.uuid ?? ''}`}
+            attach={`material-${i}`}
+            color={l.color}
+            map={l.map}
+            normalMap={l.normalMap}
+            normalScale={l.normalScale}
+            roughnessMap={l.roughnessMap}
+            roughness={l.roughness}
+            metalness={l.metalness}
+          />
+        )
+      })}
     </mesh>
   )
 })

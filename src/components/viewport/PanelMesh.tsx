@@ -12,7 +12,7 @@ import { useDesignStore } from '../../store/designStore'
 import { ResizeHandles } from './ResizeHandles'
 import { palette } from './palette'
 import { panelGeometry } from './panelGeometry'
-import { bandStripTexture, chipTexture, lookOf, pliesTexture, type Look } from './finishLook'
+import { lookOf, panelSlotLooks } from './finishLook'
 import { usePhotos } from './photos'
 import { useGesture, type GestureSpec } from './useGesture'
 import { useCompact } from '../../hooks/useMedia'
@@ -114,22 +114,9 @@ export const PanelMesh = memo(function PanelMesh({ panel, solid }: { panel: Pane
   const position = toMetres(panel.position)
 
   // One look per material slot, matching the geometry's groups (see
-  // panelGeometry's `groupByEdge`): 0 the face; 1..4 the edges — a banded
-  // edge's inner thickness wears the material's raw-edge look like an
-  // unbanded one; 5..8 the bands themselves, in the banding's own colour
-  // with the roundover shading and the glue line. A slot left null reuses
-  // the face's look (an unbanded edge's band slot never renders).
-  const rawEdgeLook = (): Look | null => {
-    const color = material.edgeColor ?? material.color
-    if (material.edgeLook === 'plies') return { ...look, map: pliesTexture(thickness), color }
-    if (material.edgeLook === 'chip') return { ...look, map: chipTexture(), color }
-    return null
-  }
-  const edgeLooks: (Look | null)[] = [0, 1, 2, 3].map(() => (hidden ? null : rawEdgeLook()))
-  const bandLooks: (Look | null)[] = [0, 1, 2, 3].map((e) =>
-    !hidden && band && bandEdges?.[e] ? { ...lookOf(band), map: bandStripTexture(band), color: band.color } : null,
-  )
-  const slots = [look, ...edgeLooks, ...bandLooks]
+  // panelGeometry's `groupByEdge`): the face, one per edge, one per band —
+  // see `panelSlotLooks`. A hidden panel's ghosting is applied in the JSX.
+  const slots = panelSlotLooks(look, panel, material, bandingMaterials)
 
   const selectedNow = () => {
     const { panels, selectedIds } = useDesignStore.getState()

@@ -15,7 +15,7 @@ import {
 import type { Panel } from '../../types/panel'
 import { MM_TO_M, axisField } from '../../lib/geometry'
 import { finishInfo, variantOf } from '../../lib/finishes'
-import type { BandingMaterial } from '../../lib/banding'
+import { findBandingMaterial, type BandingMaterial } from '../../lib/banding'
 import type { EdgeLook, Material } from '../../lib/materials'
 import { EDGE_DIRS } from '../../lib/rounding'
 import { drawPattern } from '../../lib/patterns'
@@ -233,6 +233,35 @@ export function chipTexture(): DataTexture {
   )
   strips.set('chip', texture)
   return texture
+}
+
+/**
+ * The looks a panel's mesh takes, one per material slot in the order
+ * panelGeometry's groups use: the face, one per edge, one per band. A
+ * banded edge's raw part wears the material's raw-edge look like an
+ * unbanded one; a band wears the banding's own colour with its decor and
+ * roundover shading. A null slot reuses the face's look — an unbanded
+ * edge's band slot simply never renders.
+ */
+export function panelSlotLooks(
+  face: Look,
+  panel: Pick<Panel, 'thickness' | 'banding'>,
+  material: Material,
+  bandingMaterials: BandingMaterial[],
+  realistic = false,
+): (Look | null)[] {
+  const band = findBandingMaterial(bandingMaterials, panel.banding)
+  const bandEdges = panel.banding?.edges
+  const edgeColor = material.edgeColor ?? material.color
+  const raw = (): Look | null => {
+    if (material.edgeLook === 'plies') return { ...face, map: pliesTexture(panel.thickness), color: edgeColor }
+    if (material.edgeLook === 'chip') return { ...face, map: chipTexture(), color: edgeColor }
+    return null
+  }
+  const bands = [0, 1, 2, 3].map((e) =>
+    band && bandEdges?.[e] ? { ...lookOf(band, realistic), map: bandStripTexture(band), color: band.color } : null,
+  )
+  return [face, raw(), raw(), raw(), raw(), ...bands]
 }
 
 /**
