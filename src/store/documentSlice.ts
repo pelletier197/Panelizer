@@ -53,18 +53,18 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
     commit({ materials: get().materials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
   },
 
-  // Can't delete the last material; panels using a removed one fall back to
-  // the first remaining material (thickness is unaffected).
+  // A material a panel still carries can't go away — the list says so on
+  // its ✕ (reassign those panels first), and the action refuses too. Stocks
+  // may still reference it (the guard is the panels'); they fall back to the
+  // first remaining material, as before.
   removeMaterial: (id) => {
+    if (get().panels.some((p) => p.materialId === id)) return
     const remaining = get().materials.filter((m) => m.id !== id)
     if (remaining.length === 0) return
     const fallback = remaining[0].id
-    const remap = <T extends { materialId: string }>(x: T) =>
-      x.materialId === id ? { ...x, materialId: fallback } : x
     commit({
       materials: remaining,
-      panels: get().panels.map(remap),
-      stocks: get().stocks.map(remap),
+      stocks: get().stocks.map((s) => (s.materialId === id ? { ...s, materialId: fallback } : s)),
     })
   },
 
@@ -76,20 +76,12 @@ export const documentSlice: Slice<DocumentSlice> = (_set, get, { commit }) => ({
     commit({ bandingMaterials: get().bandingMaterials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
   },
 
-  // The list may empty out — unlike materials, nothing needs one to exist.
-  // Panels that carried the removed one fall back to the first remaining band;
-  // with none left they go back to raw square edges.
+  // Same guard as materials: a band a panel carries stays until those panels
+  // move to another band (or to none). The list may still empty out — unlike
+  // materials, nothing needs one to exist.
   removeBandingMaterial: (id) => {
-    const remaining = get().bandingMaterials.filter((m) => m.id !== id)
-    const fallback = remaining[0]?.id
-    commit({
-      bandingMaterials: remaining,
-      panels: get().panels.map((p) =>
-        p.banding?.materialId === id
-          ? { ...p, banding: fallback ? { ...p.banding, materialId: fallback } : undefined }
-          : p,
-      ),
-    })
+    if (get().panels.some((p) => p.banding?.materialId === id)) return
+    commit({ bandingMaterials: get().bandingMaterials.filter((m) => m.id !== id) })
   },
 
   addStock: (materialId, thickness) => {

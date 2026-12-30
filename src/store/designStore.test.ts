@@ -209,16 +209,25 @@ describe('history', () => {
     expect(byId('b').length).toBe(600)
   })
 
-  it('removing a material remaps its panels onto a remaining one', () => {
+  it('a material panels use is kept until they move off it', () => {
     useDesignStore.setState({
       materials: [...defaultMaterials(), { id: 'mdf', name: 'MDF', color: '#999' }],
     })
     store().updatePanel('a', { materialId: 'mdf' })
     store().removeMaterial('mdf')
-    expect(byId('a').materialId).toBe('plywood')
+    expect(store().materials.map((m) => m.id)).toContain('mdf')
+    // Once no panel names it, it goes — and a stock still on it falls back
+    // to the first remaining material.
+    useDesignStore.setState({
+      stocks: [{ id: 's1', materialId: 'mdf', thickness: 18, length: 2800, width: 2070, quantity: null }],
+    })
+    store().updatePanel('a', { materialId: 'plywood' })
+    store().removeMaterial('mdf')
+    expect(store().materials.map((m) => m.id)).not.toContain('mdf')
+    expect(store().stocks[0].materialId).toBe('plywood')
   })
 
-  it('removing a banding material remaps its panels, and the last one leaves them raw', () => {
+  it('a band panels carry is kept until they move off it; the list may empty', () => {
     useDesignStore.setState({
       bandingMaterials: [
         { id: 'abs2', name: 'Cant ABS 2 mm', color: '#c99f63', thickness: 2 },
@@ -227,9 +236,13 @@ describe('history', () => {
     })
     store().updatePanel('a', { banding: { materialId: 'abs2', edges: [true, true, true, true] } })
     store().removeBandingMaterial('abs2')
-    expect(byId('a').banding?.materialId).toBe('abs04')
+    expect(store().bandingMaterials.map((b) => b.id)).toContain('abs2')
+    store().updatePanel('a', { banding: { materialId: 'abs04', edges: [true, true, true, true] } })
+    store().removeBandingMaterial('abs2')
+    expect(store().bandingMaterials.map((b) => b.id)).toEqual(['abs04'])
+    store().updatePanel('a', { banding: undefined })
     store().removeBandingMaterial('abs04')
-    expect(byId('a').banding).toBeUndefined()
+    expect(store().bandingMaterials).toEqual([])
   })
 
   it('adds a banding material at 2 mm and updates it', () => {
