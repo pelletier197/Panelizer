@@ -111,7 +111,7 @@ export function MaterialPicker({
 
       {showEdgeLook && (
         <>
-          <MenuLabel>Edges</MenuLabel>
+          <MenuLabel>Edge Grain</MenuLabel>
           <MenuChoices
             options={EDGE_LOOK_OPTIONS}
             value={material.edgeLook ?? 'same'}
