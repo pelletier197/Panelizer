@@ -78,6 +78,9 @@ interface WoodGrain {
   warp: number
   /** Open pores, as in oak: short dark flecks along the grain. */
   pores: number
+  /** Metres one tile covers; the 0.8 species default unless the photo sets
+   *  another scale. */
+  metres?: number
 }
 
 const WOOD: Record<string, WoodGrain> = {
@@ -87,6 +90,10 @@ const WOOD: Record<string, WoodGrain> = {
   cherry: { rings: 9, contrast: 0.14, sharpness: 4, warp: 1.5, pores: 0 },
   walnut: { rings: 6, contrast: 0.26, sharpness: 3, warp: 2.4, pores: 0.08 },
   pine: { rings: 5, contrast: 0.34, sharpness: 2, warp: 1.6, pores: 0 },
+  // Darel melamine decors (see textures/README.md): the photo is the real
+  // thing, drawn at the photo's scale as the fallback before it arrives.
+  h3043: { rings: 8, contrast: 0.12, sharpness: 5, warp: 1, pores: 0, metres: 2.8 },
+  h1732: { rings: 8, contrast: 0.1, sharpness: 5, warp: 1.4, pores: 0, metres: 2.8 },
 }
 
 /** Flat-sawn boards: rings as long bands along x, wandering a little, with
@@ -102,7 +109,7 @@ function wood(g: WoodGrain): (u: number, v: number) => number {
 }
 
 const PATTERNS: Record<string, { metres: number; at: (u: number, v: number) => number }> = {
-  ...Object.fromEntries(Object.entries(WOOD).map(([id, g]) => [`wood:${id}`, { metres: 0.8, at: wood(g) }])),
+  ...Object.fromEntries(Object.entries(WOOD).map(([id, g]) => [`wood:${id}`, { metres: g.metres ?? 0.8, at: wood(g) }])),
   // Soft grey veins drifting diagonally through a pale field, with finer
   // threads branching between them.
   'stone:marble': {

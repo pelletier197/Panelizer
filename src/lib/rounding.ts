@@ -25,6 +25,16 @@ export const CORNER_SIGNS: readonly [number, number][] = [
   [-1, 1],
 ]
 
+/** Each edge's outward (u, v) direction, in edge order: edge *i* runs from
+ *  corner *i* to corner *i+1*, so its outward direction points away from the
+ *  face's centre along one axis — the same frame a corner sign lives in. */
+export const EDGE_DIRS: readonly [number, number][] = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+]
+
 const SQUARE: CornerRadii = [0, 0, 0, 0]
 
 /**
@@ -101,8 +111,9 @@ export function sheetCornerRadii(panel: Pick<Panel, 'length' | 'width' | 'corner
 }
 
 /** Corner orders that describe the same physical part: a board can be turned
- *  end for end or flipped over, so these rearrangements are all one part. */
-const SAME_PART: readonly (readonly [number, number, number, number])[] = [
+ *  end for end or flipped over, so these rearrangements are all one part.
+ *  Exported for `edgesKey`, which canonicalises edge flags the same way. */
+export const SAME_PART: readonly (readonly [number, number, number, number])[] = [
   [0, 1, 2, 3], // as is
   [2, 3, 0, 1], // turned end for end
   [1, 0, 3, 2], // flipped along its width
@@ -110,7 +121,7 @@ const SAME_PART: readonly (readonly [number, number, number, number])[] = [
 ]
 /** A square face also matches itself turned a quarter, and flipped across a
  *  diagonal. */
-const SAME_SQUARE_PART: readonly (readonly [number, number, number, number])[] = [
+export const SAME_SQUARE_PART: readonly (readonly [number, number, number, number])[] = [
   ...SAME_PART,
   [1, 2, 3, 0],
   [3, 0, 1, 2],

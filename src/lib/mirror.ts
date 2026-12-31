@@ -1,7 +1,7 @@
 import type { Panel } from '../types/panel'
 import { axisField } from './geometry'
 import { unionBounds } from './framing'
-import { CORNER_SIGNS } from './rounding'
+import { CORNER_SIGNS, EDGE_DIRS } from './rounding'
 
 type AxisIndex = 0 | 1 | 2
 
@@ -28,6 +28,22 @@ export function mirrorPanel(panel: Panel, axis: AxisIndex, plane: number): Panel
       const corners: [number, number, number, number] = [0, 0, 0, 0]
       panel.corners.forEach((r, i) => (corners[flip(i)] = r))
       out.corners = corners
+    }
+  }
+
+  // Banding flags reflect the same way: each edge's outward direction flips
+  // across the mirror plane, and the flag lands on the edge that direction
+  // now points at.
+  if (panel.banding) {
+    const field = axisField(panel.normal, axis)
+    if (field !== 'thickness') {
+      const edges: [boolean, boolean, boolean, boolean] = [false, false, false, false]
+      panel.banding.edges.forEach((banded, e) => {
+        const [du, dv] = EDGE_DIRS[e]
+        const [nu, nv] = field === 'length' ? [-du, dv] : [du, -dv]
+        edges[EDGE_DIRS.findIndex(([u, v]) => u === nu && v === nv)] = banded
+      })
+      out.banding = { materialId: panel.banding.materialId, edges }
     }
   }
 

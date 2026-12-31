@@ -2,6 +2,7 @@ import type { Panel } from '../types/panel'
 import type { Material } from './materials'
 import type { Stock } from './stock'
 import { findMaterial } from './materials'
+import { cutSize, type BandingMaterial } from './banding'
 import { hasRounding, sheetCornerRadii, type CornerRadii } from './rounding'
 
 /** One part placed on a sheet. Coordinates are mm from the sheet's top-left
@@ -253,7 +254,9 @@ function commitPlacement(bin: Bin, panel: Panel, fit: Fit, margin: number, carve
     // it's drawn (and cut) within it.
     ...(hasRounding(panel) && { corners: sheetCornerRadii(panel, fit.rotated) }),
   })
-  bin.usedArea += panel.length * panel.width
+  // The true part area: the cut rectangle the packer placed (a banded panel's
+  // cut size, not its finished one).
+  bin.usedArea += fit.w * fit.h
 }
 
 /** Place a part in a bin using best-short-side-fit. Returns true if it fit. */
@@ -273,11 +276,17 @@ const THICKNESS_TOL = 0.8
 
 export interface CutlistOptions {
   style?: CutStyle
+  /** The design's banding materials, so a banded panel can be packed at its
+   *  cut size (see `lib/banding.ts`). Absent means nothing is banded. */
+  bandingMaterials?: BandingMaterial[]
 }
 
 /**
  * Nest the design's panels onto the available stock, honouring kerf (gap
- * between parts) and margin (clear border).
+ * between parts), margin (clear border) and edge banding: a banded panel is
+ * sawn at its CUT size — the band's thickness minus the factory's milling
+ * comes off the edges it runs along — so the packer works on cut rectangles
+ * throughout and the sheet diagrams carry them for free.
  *
  * Panels are grouped by the stock they can be cut from — same material, and a
  * thickness within {@link THICKNESS_TOL} — so parts a hair apart in thickness
@@ -297,7 +306,7 @@ export function generateCutlist(
   stocks: Stock[],
   kerf: number,
   margin: number,
-  { style = DEFAULT_CUT_STYLE }: CutlistOptions = {},
+  { style = DEFAULT_CUT_STYLE, bandingMaterials = [] }: CutlistOptions = {},
 ): CutlistResult {
   const groups: StockGroup[] = []
   const unplaced: UnplacedPart[] = []
@@ -305,7 +314,18 @@ export function generateCutlist(
   // one quantity, never one each.
   const remaining = new Map(stocks.map((s) => [s.id, s.quantity == null ? Infinity : s.quantity]))
 
-  for (const group of groupByStock(panels, stocks)) {
+  // The packer's panels, at their cut sizes (see `cutSize`).
+  const byBandId = new Map(bandingMaterials.map((m) => [m.id, m]))
+  const cutPanels = panels.map((panel) => {
+    const band = panel.banding ? byBandId.get(panel.banding.materialId) : undefined
+    if (!band) return panel
+    const cut = cutSize(panel, band)
+    return cut.length === panel.length && cut.width === panel.width
+      ? panel
+      : { ...panel, length: cut.length, width: cut.width }
+  })
+
+  for (const group of groupByStock(cutPanels, stocks)) {
     const material = findMaterial(materials, group.materialId)
 
     const report = (panel: Panel, reason: UnplacedPart['reason']) =>

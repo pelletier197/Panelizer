@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -11,7 +12,8 @@ import {
 import type { Panel } from '../../types/panel'
 import type { Bounds } from '../../lib/bounds'
 import { MM_TO_M, axisField, panelBoxSize, toMetres } from '../../lib/geometry'
-import { cornerRadii, hasRounding, roundedOutline } from '../../lib/rounding'
+import { cornerRadii, hasRounding, roundedOutline, EDGE_DIRS } from '../../lib/rounding'
+import type { EdgeLook } from '../../lib/materials'
 import { applyPanelUVs } from './finishLook'
 
 type ShapeFields = Pick<Panel, 'length' | 'width' | 'thickness' | 'normal' | 'corners'>
@@ -86,7 +88,11 @@ function clipToRect(polygon: Point[], u0: number, u1: number, v0: number, v1: nu
 /**
  * The mesh geometry for a panel with cuts taken out of it, centred on the
  * origin like the plain box. `solid` is the wood that's left, as boxes in mm
- * from the panel's centre (see `localSolid`).
+ * from the panel's centre (see `localSolid`). `edgeClasses`, when given,
+ * receives one class per emitted triangle (0 a face, 1..4 a panel edge —
+ * see `edgeClassifier`): a side wall on the outline is one of the panel's
+ * edges, one between two filled columns is a joint's raw wall, and counts
+ * as a face.
  *
  * The panel is diced along every face of those boxes: slabs through its
  * thickness, and columns across its face, each column trimmed to the face
@@ -95,10 +101,11 @@ function clipToRect(polygon: Point[], u0: number, u1: number, v0: number, v1: nu
  * face is one whole cell side, neighbouring faces meet edge to edge, which
  * keeps the drawn edges to the real ones.
  */
-export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeometry {
+export function cutPanelGeometry(panel: ShapeFields, local: Bounds[], edgeClasses?: number[]): BufferGeometry {
   const u = axisOf(panel.normal, 'length')
   const v = axisOf(panel.normal, 'width')
   const w = axisOf(panel.normal, 'thickness')
+  const classify = edgeClassifier(panel)
 
   const lines = ([0, 1, 2] as const).map((k) => {
     const sorted = local.flatMap((b) => [b.min[k], b.max[k]]).sort((a, b) => a - b)
@@ -119,6 +126,20 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
         [panel.length / 2, panel.width / 2],
         [-panel.length / 2, panel.width / 2],
       ]
+  // Which side walls are pieces of the outline itself — the panel's edges —
+  // and which are a joint's raw wall between two filled columns. A wall
+  // counts as outline when its ends and its middle all sit on an outline
+  // segment (a chord across a corner dips inside between its ends).
+  const segments = outline.map((p, i) => [p, outline[(i + 1) % outline.length]] as const)
+  const distToSegment = (pt: Point, a: Point, b: Point) => {
+    const abx = b[0] - a[0]
+    const aby = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * abx + (pt[1] - a[1]) * aby) / (abx * abx + aby * aby)))
+    return Math.hypot(pt[0] - (a[0] + abx * t), pt[1] - (a[1] + aby * t))
+  }
+  const onOutline = (pt: Point) => segments.some(([a, b]) => distToSegment(pt, a, b) < EPS)
+  const wallOnOutline = (p: Point, q: Point) =>
+    onOutline(p) && onOutline(q) && onOutline([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2])
   const columns = new Map<string, Point[]>()
   const column = (iu: number, iv: number) => {
     const key = `${iu},${iv}`
@@ -175,6 +196,7 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
               world(...polygon[i + 1], level),
               normal,
             )
+            edgeClasses?.push(0)
           }
         }
 
@@ -197,6 +219,8 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
           const [a, b, c, d] = [world(...p, w0), world(...q, w0), world(...q, w1), world(...p, w1)]
           triangle(a, b, c, normal)
           triangle(a, c, d, normal)
+          const cls = wallOnOutline(p, q) ? classify(normal) : 0
+          edgeClasses?.push(cls, cls)
         })
       }
     }
@@ -209,18 +233,231 @@ export function cutPanelGeometry(panel: ShapeFields, local: Bounds[]): BufferGeo
 }
 
 /**
+ * Classifies a world normal into the panel's faces: 0 when it looks along
+ * the thickness (a cap — or a joint's raw wall, when the caller knows
+ * better), 1..4 for the panel edge it faces, per `EDGE_DIRS`.
+ */
+function edgeClassifier(panel: ShapeFields): (n: number[]) => number {
+  const u = axisOf(panel.normal, 'length')
+  const v = axisOf(panel.normal, 'width')
+  const w = axisOf(panel.normal, 'thickness')
+  const dirs = EDGE_DIRS.map(([du, dv]) => {
+    const d = [0, 0, 0]
+    if (du !== 0) d[u] = du
+    if (dv !== 0) d[v] = dv
+    return d
+  })
+  return (n) => {
+    if (Math.abs(n[w]) > 0.999) return 0
+    let best = -2
+    let bestEdge = 1
+    for (let e = 0; e < 4; e++) {
+      const score = n[u] * dirs[e][u] + n[v] * dirs[e][v]
+      if (score > best) {
+        best = score
+        bestEdge = e + 1
+      }
+    }
+    return bestEdge
+  }
+}
+
+/** Every triangle's class, read off the first vertex's normal — the box and
+ *  the extrusion carry flat per-vertex normals, so every vertex of a face
+ *  agrees. */
+function classifyEdges(geometry: BufferGeometry, panel: ShapeFields): number[] {
+  const classify = edgeClassifier(panel)
+  const normal = geometry.getAttribute('normal')
+  const index = geometry.getIndex()
+  const count = (index ? index.count : normal.count) / 3
+  const classes: number[] = []
+  for (let t = 0; t < count; t++) {
+    const i = index ? index.getX(t * 3) : t * 3
+    classes.push(classify([normal.getX(i), normal.getY(i), normal.getZ(i)]))
+  }
+  return classes
+}
+
+/**
+ * Regroups a geometry's triangles into material groups — 0 the faces,
+ * 1..4 the panel's edges, 5..8 a banded edge's band (edge *e*'s band takes
+ * 5+*e*), replacing BoxGeometry's six groups and the extrusion's two
+ * wholesale: the mesh takes a material array, the face look plus one per
+ * edge and one per band.
+ *
+ * Banding is flush-trimmed: the stored size is the finished size, and the
+ * band eats into the face. A banded edge therefore wears the band in two
+ * places — its whole wall (the edge, flush over the thickness), and a ring
+ * of `bandThickness` on both faces around the outline, so the face shows
+ * the material's own finish inset from the edge by the band's width. The
+ * ring is cut out of the face's triangles by clipping them against each
+ * banded edge's inner line; the inner remainder stays the face. The same
+ * planes wrap the corners: a raw edge's wall, where a banded edge runs into
+ * it, gives its last `bandThickness` to the band, so the band caps the
+ * corner instead of stopping at it.
+ * Returns the class of every vertex, for the UV pass.
+ */
+/** One flat triangle by position, with the face normal its vertices share. */
+interface FlatTri {
+  p: Vector3[]
+  n: Vector3
+}
+
+/** One banded edge's ring line on the face: the band takes the face's strip
+ *  beyond this plane — outward along `dir`, `off` metres from the centre. */
+interface RingPlane {
+  e: number
+  dir: Vector3
+  off: number
+}
+
+function groupByEdge(
+  geometry: BufferGeometry,
+  classes: number[],
+  banded?: readonly boolean[],
+  rings: RingPlane[] = [],
+): Uint8Array {
+  const index = geometry.getIndex()
+  const position = geometry.getAttribute('position')
+  const normalAttr = geometry.getAttribute('normal')
+  const triCount = (index ? index.count : position.count) / 3
+  const at = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k)
+  const vert = (vi: number) => new Vector3().fromBufferAttribute(position, vi)
+  const nor = (vi: number) => new Vector3().fromBufferAttribute(normalAttr, vi)
+
+  /** A polygon's part on one side of a plane — Sutherland–Hodgman keeping
+   *  `keep` 1 (beyond it, the ring's) or −1 (inside it, the face's). */
+  const clipSide = (pts: Vector3[], dir: Vector3, off: number, keep: 1 | -1): Vector3[] => {
+    const d = pts.map((p) => p.dot(dir) - off)
+    const out: Vector3[] = []
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length
+      const dp = d[i] * keep
+      const dq = d[j] * keep
+      if (dp >= -1e-9) out.push(pts[i])
+      if (dp > 1e-9 !== dq > 1e-9) out.push(pts[i].clone().lerp(pts[j], d[i] / (d[i] - d[j])))
+    }
+    return out
+  }
+
+  const flat: FlatTri[][] = Array.from({ length: 9 }, () => [])
+  /** Fan a convex polygon into triangles, dropping the zero-area slivers a
+   *  clip can leave behind. */
+  const fan = (bucket: number, pts: Vector3[], n: Vector3) => {
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const ab = pts[i].clone().sub(pts[0])
+      const ac = pts[i + 1].clone().sub(pts[0])
+      if (ab.cross(ac).length() < 1e-12) continue
+      flat[bucket].push({ p: [pts[0], pts[i], pts[i + 1]], n })
+    }
+  }
+
+  for (let t = 0; t < triCount; t++) {
+    const cls = classes[t]
+    const tri = [at(t, 0), at(t, 1), at(t, 2)]
+    const n = nor(tri[0])
+    if (cls === 0 && rings.length) {
+      // The face: clip against each banded edge's ring line in turn — the
+      // beyond part is the band's ring on the face, the rest carries on.
+      let pts = tri.map(vert)
+      for (const ring of rings) {
+        fan(5 + ring.e, clipSide(pts, ring.dir, ring.off, 1), n)
+        pts = clipSide(pts, ring.dir, ring.off, -1)
+      }
+      fan(0, pts, n)
+      continue
+    }
+    // A banded edge's whole wall is the band's.
+    const edge = cls - 1
+    if (edge >= 0 && edge < 4 && !banded?.[edge] && rings.length) {
+      // A raw wall: the banded edges' ring lines wrap its corners — the
+      // strip beyond each line belongs to that edge's band, capping the
+      // corner where the two meet.
+      let pts = tri.map(vert)
+      for (const ring of rings) {
+        fan(5 + ring.e, clipSide(pts, ring.dir, ring.off, 1), n)
+        pts = clipSide(pts, ring.dir, ring.off, -1)
+      }
+      fan(cls, pts, n)
+      continue
+    }
+    const bucket = banded && edge >= 0 && edge < 4 && banded[edge] ? 5 + edge : cls
+    flat[bucket].push({ p: tri.map(vert), n })
+  }
+
+  const total = flat.reduce((n, tris) => n + tris.length * 3, 0)
+  const newPos = new Float32Array(total * 3)
+  const newNor = new Float32Array(total * 3)
+  const vertexClasses = new Uint8Array(total)
+  geometry.clearGroups()
+  let write = 0
+  flat.forEach((tris, material) => {
+    if (tris.length === 0) return
+    const start = write
+    for (const { p, n } of tris) {
+      for (const pt of p) {
+        newPos.set([pt.x, pt.y, pt.z], write * 3)
+        newNor.set([n.x, n.y, n.z], write * 3)
+        vertexClasses[write] = material
+        write++
+      }
+    }
+    geometry.addGroup(start, write - start, material)
+  })
+  geometry.setIndex(null)
+  geometry.setAttribute('position', new BufferAttribute(newPos, 3))
+  geometry.setAttribute('normal', new BufferAttribute(newNor, 3))
+  return vertexClasses
+}
+
+/** How a panel's edges are to be drawn, from the caller that knows the
+ *  design (see `PanelMesh`). */
+export interface PanelEdgeInfo {
+  /** Which of the four edges carry banding (`Panel.banding.edges`). */
+  bandEdges?: readonly boolean[]
+  /** The material's raw-edge look; `'plies'` / `'chip'` texture the
+   *  unbanded edges' side faces. */
+  edgeLook?: EdgeLook
+  /** The banding material's thickness (mm), with `bandEdges`: the band is
+   *  flush-trimmed, so it eats into the face — a ring of this width on both
+   *  faces around each banded edge, the stored size being the finished one.
+   *  It also maps the band's stripe across the ring's width. */
+  bandThickness?: number
+}
+
+/**
  * The mesh geometry for any panel: the plain box, the rounded outline when it
  * has rounded corners, or the diced shape when it has cuts (`solid`, see
- * `cutPanelGeometry`) — with texture coordinates in metres that follow its
- * grain (see `applyPanelUVs`), so finishes lie the right way.
+ * `cutPanelGeometry`) — regrouped into a face material, one per edge, and one
+ * per band, with texture coordinates in metres that follow its grain (see
+ * `applyPanelUVs`), so finishes lie the right way and a banded edge's stripe
+ * runs along its edge.
  */
 export function panelGeometry(
   panel: ShapeFields & Pick<Panel, 'id' | 'grain'>,
   solid?: Bounds[] | null,
+  edges?: PanelEdgeInfo,
 ): BufferGeometry {
+  let cutClasses: number[] | undefined
   const geometry = solid
-    ? cutPanelGeometry(panel, solid)
+    ? cutPanelGeometry(panel, solid, (cutClasses = []))
     : (roundedPanelGeometry(panel) ?? new BoxGeometry(...toMetres(panelBoxSize(panel as Panel))))
-  applyPanelUVs(geometry, panel)
+  const banded = edges?.bandEdges?.some(Boolean) ? edges.bandEdges : undefined
+  const bandM = banded && edges?.bandThickness !== undefined ? edges.bandThickness * MM_TO_M : undefined
+  // One ring line per banded edge: the face's strip beyond it is the band's.
+  const rings: RingPlane[] =
+    banded && bandM
+      ? ([0, 1, 2, 3] as const).flatMap((e) => {
+          if (!banded[e]) return []
+          const [du, dv] = EDGE_DIRS[e]
+          const ax = du !== 0 ? axisOf(panel.normal, 'length') : axisOf(panel.normal, 'width')
+          const dir = new Vector3()
+          dir.setComponent(ax, du !== 0 ? du : dv)
+          const half = ((du !== 0 ? panel.length : panel.width) / 2) * MM_TO_M
+          return [{ e, dir, off: half - bandM }]
+        })
+      : []
+  const vertexClasses = groupByEdge(geometry, cutClasses ?? classifyEdges(geometry, panel), banded, rings)
+  applyPanelUVs(geometry, panel, { classes: vertexClasses, ...edges })
   return geometry
 }

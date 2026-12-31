@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateCutlist } from './nesting'
-import type { Panel, Grain } from '../types/panel'
+import { type BandingMaterial } from './banding'
+import type { Banding, Panel, Grain } from '../types/panel'
 import type { Material } from './materials'
 import type { Stock } from './stock'
 
@@ -490,5 +491,55 @@ describe('generateCutlist — rounded corners', () => {
     const r = generateCutlist([panel({ corners: [50, 50, 50, 50] }), panel()], MATERIALS, [sheet()], 3, 10)
     expect(r.unplaced).toEqual([])
     expect(allPlacements(r).filter((p) => p.corners)).toHaveLength(1)
+  })
+})
+
+describe('generateCutlist — edge banding', () => {
+  const BAND: BandingMaterial = { id: 'abs2', name: 'Cant ABS 2 mm', color: '#c99f63', thickness: 2 }
+  const TAPE: BandingMaterial = { id: 'foil04', name: 'Iron-on foil', color: '#c99f63', thickness: 0.4 }
+  const ALL: Banding = { materialId: 'abs2', edges: [true, true, true, true] }
+
+  it('nests a banded panel at its cut size', () => {
+    // 100×50 finished, 2 mm all round → cut 97×47.
+    const p = panel({ length: 100, width: 50, grain: 'length', banding: ALL })
+    const r = generateCutlist([p], MATERIALS, [sheet()], 3, 10, {
+      bandingMaterials: [BAND],
+    })
+    const pl = allPlacements(r)[0]
+    expect(pl.w).toBe(97)
+    expect(pl.h).toBe(47)
+  })
+
+  it('nests a band no thicker than the milling uncompensated', () => {
+    const p = panel({ length: 100, width: 50, grain: 'length', banding: ALL })
+    const r = generateCutlist([p], MATERIALS, [sheet()], 3, 10, {
+      bandingMaterials: [{ ...TAPE, id: 'abs2' }],
+    })
+    expect(allPlacements(r)[0].w).toBe(100)
+  })
+
+  it('fits where the finished size would not', () => {
+    // Usable area 48×98: the cut 47×97 fits (turned), the finished 50×100 does not.
+    const p = panel({ length: 100, width: 50, banding: ALL })
+    const tight = sheet({ length: 58, width: 108 })
+    const r = generateCutlist([p], MATERIALS, [tight], 0, 5, {
+      bandingMaterials: [BAND],
+    })
+    expect(r.unplaced).toEqual([])
+    expect(r.groups[0].sheets[0].placements).toHaveLength(1)
+  })
+
+  it('counts the cut area as used area', () => {
+    const p = panel({ length: 100, width: 50, grain: 'length', banding: ALL })
+    const r = generateCutlist([p], MATERIALS, [sheet()], 3, 10, {
+      bandingMaterials: [BAND],
+    })
+    expect(r.groups[0].sheets[0].usedArea).toBe(97 * 47)
+  })
+
+  it('packs at the finished size when the banding material is unknown', () => {
+    const p = panel({ length: 100, width: 50, grain: 'length', banding: ALL })
+    const r = generateCutlist([p], MATERIALS, [sheet()], 3, 10)
+    expect(allPlacements(r)[0].w).toBe(100)
   })
 })

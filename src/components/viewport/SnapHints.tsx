@@ -8,7 +8,7 @@ type Vec3 = [number, number, number]
 
 /** Label for each snap kind; the colours come from the shared palette so the
  *  guides match the accent used everywhere else. */
-const KIND_LABEL: Record<SnapKind, string> = { butt: 'Butt', middle: 'Middle' }
+const KIND_LABEL: Record<SnapKind, string> = { butt: 'Butt', middle: 'Middle', glue: 'Glue' }
 
 /** The guide is drawn on the exact contact rectangle (no outward padding) so it
  *  marks precisely where the two panels meet. */
@@ -29,7 +29,8 @@ export function SnapHints() {
   return (
     <>
       {hints.map((hint, i) => {
-        const color = hint.kind === 'butt' ? paint.snapButt : paint.snapMiddle
+        const color =
+          hint.kind === 'butt' ? paint.snapButt : hint.kind === 'middle' ? paint.snapMiddle : paint.snapGlue
         const label = KIND_LABEL[hint.kind]
         // The two in-plane axes are the ones the plane's normal (hint.axis) isn't.
         const [u, v] = ([0, 1, 2] as const).filter((a) => a !== hint.axis) as [number, number]

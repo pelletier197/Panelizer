@@ -25,6 +25,8 @@ export interface ViewportPalette {
   accent: string
   snapButt: string
   snapMiddle: string
+  /** The `glue` snap guide — a banded neighbour's band/face boundary. */
+  snapGlue: string
   /** Resize face tint and grab handles. */
   resize: string
   resizeHover: string
@@ -54,6 +56,7 @@ export function palette(): ViewportPalette {
     accent: read('--color-accent'),
     snapButt: read('--color-snap-butt'),
     snapMiddle: read('--color-snap-middle'),
+    snapGlue: read('--color-snap-glue'),
     resize: read('--color-resize'),
     resizeHover: read('--color-resize-hover'),
     fieldHighlight: read('--color-field-highlight'),

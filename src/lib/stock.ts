@@ -14,6 +14,7 @@ export interface Stock {
   quantity: number | null
 }
 
+import { newId } from './id'
 import { isImperial, toMm, type Unit } from './units'
 import { defaultThickness } from './panel'
 
@@ -23,7 +24,7 @@ import { defaultThickness } from './panel'
  *  stock unless given. */
 export function createStock(materialId: string, thickness?: number, unit: Unit = 'mm'): Stock {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     materialId,
     thickness: thickness ?? defaultThickness(unit),
     length: isImperial(unit) ? toMm(96, 'inch') : 2440,

@@ -50,11 +50,28 @@ export interface Panel {
    *  face's own frame — see `lib/rounding.ts` for the numbering. Absent means
    *  square corners. Rounding stays inside the panel's rectangle. */
   corners?: [number, number, number, number]
+  /** Edge banding: which banding material strips the panel's edges, and which
+   *  edges carry it. Edge *i* runs from corner *i* to corner *i+1* (mod 4) —
+   *  the same numbering as `corners`: edges 0 and 2 run along the panel's
+   *  length (they shave the width when the cut size is derived), edges 1 and 3
+   *  along the width. The sizes stored here are the FINISHED ones; the band's
+   *  thickness minus the factory's milling comes off the cut order (see
+   *  `lib/banding.ts`). Absent means a raw, square-edged panel. */
+  banding?: Banding
   /** Wood taken out of this panel by the panels it's joined to — dados,
    *  grooves, rabbets, laps. Each cut follows the panel doing the cutting as
    *  it moves or resizes (see `lib/cuts.ts`). Absent means a plain box. The
    *  cutlist still sees the full rectangle: you cut the part, then the joint. */
   cuts?: Cut[]
+}
+
+/**
+ * A panel's edge banding: one banding material for the whole panel (per-edge
+ * materials are not a thing), flagged per edge.
+ */
+export interface Banding {
+  materialId: string
+  edges: [boolean, boolean, boolean, boolean]
 }
 
 /**

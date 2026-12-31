@@ -31,6 +31,7 @@ const design = (over: Partial<Design> = {}): Design => ({
   panels: [panel()],
   materials: defaultMaterials(),
   stocks: [],
+  bandingMaterials: [],
   unit: 'mm',
   precision: DEFAULT_PRECISION,
   kerf: DEFAULT_KERF,

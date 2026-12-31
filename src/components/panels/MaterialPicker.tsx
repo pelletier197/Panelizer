@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { cssHsl, hexToHsl, hslToHex, type Hsl } from '../../lib/color'
 import { FINISHES, finishInfo, isHexColor, variantOf, type Finish } from '../../lib/finishes'
-import type { Material } from '../../lib/materials'
+import type { EdgeLook, Material } from '../../lib/materials'
 import { MenuChoices, MenuLabel } from '../ui/Menu'
 import { cx } from '../ui/cx'
-import { swatchStyle } from '../ui/swatchStyle'
+import { edgeGrainSwatch, swatchStyle } from '../ui/swatchStyle'
 import { usePhotos } from '../viewport/photos'
+
+/** The three edge looks a material can declare (see `Material.edgeLook`). */
+const EDGE_LOOK_OPTIONS: { value: EdgeLook; label: string }[] = [
+  { value: 'same', label: 'Same' },
+  { value: 'plies', label: 'Plies' },
+  { value: 'chip', label: 'Chip' },
+]
+
+
 
 /**
  * How a material looks, chosen the way you'd choose it in a shop: a finish,
@@ -20,6 +29,7 @@ export function MaterialPicker({
   onChange,
   recent,
   remember,
+  showEdgeLook,
 }: {
   material: Material
   onChange: (patch: Partial<Material>) => void
@@ -28,6 +38,10 @@ export function MaterialPicker({
   /** Add a custom colour to them. Kept by the caller, which outlives the
    *  picker: the picker hands its colour over as it closes. */
   remember: (color: string) => void
+  /** Offer the edge-look choice (plies / chip / same). Only panel materials
+   *  carry one — a banded edge is covered by the band, so the banding picker
+   *  leaves it out. */
+  showEdgeLook?: boolean
 }) {
   const info = finishInfo(material.finish)
   const variant = variantOf(material.finish, material.variant)
@@ -92,6 +106,44 @@ export function MaterialPicker({
                 />
                 {v.label}
               </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {showEdgeLook && (
+        <>
+          <MenuLabel>Edge Grain</MenuLabel>
+          <MenuChoices
+            options={EDGE_LOOK_OPTIONS}
+            value={material.edgeLook ?? 'same'}
+            onChange={(edgeLook) => onChange({ edgeLook })}
+          />
+        </>
+      )}
+
+      {/* A textured raw edge (plies, chip) shows the board's own wood, not
+          the face's decor — a dark-faced PAL's core is tan. Offered once the
+          edge look says the edge has a look of its own; absent means the
+          grain's own colour, and the first cell wears it. */}
+      {showEdgeLook && material.edgeLook !== undefined && material.edgeLook !== 'same' && (
+        <>
+          <MenuLabel>Edge colour</MenuLabel>
+          <div className="mx-3 grid grid-cols-6 gap-1">
+            <ColorChip
+              title="No Stain"
+              selected={material.edgeColor === undefined}
+              style={edgeGrainSwatch(material.edgeLook)}
+              onClick={() => onChange({ edgeColor: undefined })}
+            />
+            {(variant ? [{ name: `Natural ${variant.label.toLowerCase()}`, color: variant.natural }, ...info.palette] : info.palette).map((s) => (
+              <ColorChip
+                key={s.color}
+                title={s.name}
+                selected={material.edgeColor?.toLowerCase() === s.color}
+                style={swatchStyle(look(s.color))}
+                onClick={() => onChange({ edgeColor: s.color })}
+              />
             ))}
           </div>
         </>

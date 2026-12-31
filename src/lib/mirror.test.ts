@@ -53,6 +53,31 @@ describe('mirrorPanel', () => {
   })
 })
 
+describe('mirrorPanel — edge banding', () => {
+  const band = (edges: [boolean, boolean, boolean, boolean]) => ({ materialId: 'b', edges })
+
+  it('reflects the flags across the face', () => {
+    const p = panel({ banding: band([true, false, false, false]) })
+    // Along the thickness (X) nothing changes.
+    expect(mirrorPanel(p, 0, 0).banding).toEqual(band([true, false, false, false]))
+    // Along the width (Y): edges 0 and 2 trade places.
+    expect(mirrorPanel(p, 1, 0).banding).toEqual(band([false, false, true, false]))
+    // Along the length (Z): edges 1 and 3 trade places.
+    expect(mirrorPanel(p, 2, 0).banding).toEqual(band([true, false, false, false]))
+  })
+
+  it('mirroring twice puts the flags back', () => {
+    const p = panel({ banding: band([true, true, false, false]) })
+    for (const axis of [1, 2] as const) {
+      expect(mirrorPanel(mirrorPanel(p, axis, 0), axis, 0).banding).toEqual(p.banding)
+    }
+  })
+
+  it('leaves an unbanded panel without banding', () => {
+    expect(mirrorPanel(panel(), 1, 0).banding).toBeUndefined()
+  })
+})
+
 describe('mirroredCopies', () => {
   it('lands the copy against the far face of the selection', () => {
     const left = panel({ position: [0, 300, 0] })

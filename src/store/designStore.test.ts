@@ -209,13 +209,66 @@ describe('history', () => {
     expect(byId('b').length).toBe(600)
   })
 
-  it('removing a material remaps its panels onto a remaining one', () => {
+  it('a material panels use is kept until they move off it', () => {
     useDesignStore.setState({
       materials: [...defaultMaterials(), { id: 'mdf', name: 'MDF', color: '#999' }],
     })
     store().updatePanel('a', { materialId: 'mdf' })
     store().removeMaterial('mdf')
-    expect(byId('a').materialId).toBe('plywood')
+    expect(store().materials.map((m) => m.id)).toContain('mdf')
+    // Once no panel names it, it goes — and a stock still on it falls back
+    // to the first remaining material.
+    useDesignStore.setState({
+      stocks: [{ id: 's1', materialId: 'mdf', thickness: 18, length: 2800, width: 2070, quantity: null }],
+    })
+    store().updatePanel('a', { materialId: 'plywood' })
+    store().removeMaterial('mdf')
+    expect(store().materials.map((m) => m.id)).not.toContain('mdf')
+    expect(store().stocks[0].materialId).toBe('plywood')
+  })
+
+  it('a band panels carry is kept until they move off it; the list may empty', () => {
+    useDesignStore.setState({
+      bandingMaterials: [
+        { id: 'abs2', name: 'Cant ABS 2 mm', color: '#c99f63', thickness: 2 },
+        { id: 'abs04', name: 'Cant ABS 0.4 mm', color: '#9aa0ab', thickness: 0.4 },
+      ],
+    })
+    store().updatePanel('a', { banding: { materialId: 'abs2', edges: [true, true, true, true] } })
+    store().removeBandingMaterial('abs2')
+    expect(store().bandingMaterials.map((b) => b.id)).toContain('abs2')
+    store().updatePanel('a', { banding: { materialId: 'abs04', edges: [true, true, true, true] } })
+    store().removeBandingMaterial('abs2')
+    expect(store().bandingMaterials.map((b) => b.id)).toEqual(['abs04'])
+    store().updatePanel('a', { banding: undefined })
+    store().removeBandingMaterial('abs04')
+    expect(store().bandingMaterials).toEqual([])
+  })
+
+  it('moving a material swaps positions; panels keep their material by id', () => {
+    useDesignStore.setState({
+      materials: [
+        { id: 'ply', name: 'Plywood', color: '#d9b380' },
+        { id: 'mrf', name: 'MDF', color: '#999' },
+      ],
+    })
+    store().updatePanel('a', { materialId: 'mrf' })
+    store().moveMaterial('mrf', -1)
+    expect(store().materials.map((m) => m.id)).toEqual(['mrf', 'ply'])
+    // The entry travelled, not the label: the panel still names MDF.
+    expect(byId('a').materialId).toBe('mrf')
+    // The ends don't move past the list.
+    store().moveMaterial('mrf', -1)
+    expect(store().materials.map((m) => m.id)).toEqual(['mrf', 'ply'])
+  })
+
+  it('adds a banding material at 2 mm and updates it', () => {
+    store().addBandingMaterial()
+    const added = store().bandingMaterials.at(-1)!
+    expect(added.name).toBe('New banding')
+    expect(added.thickness).toBe(2)
+    store().updateBandingMaterial(added.id, { thickness: 0.4, name: 'Foil' })
+    expect(store().bandingMaterials.at(-1)).toMatchObject({ name: 'Foil', thickness: 0.4 })
   })
 })
 
@@ -240,6 +293,17 @@ describe('autosave', () => {
     expect(saved).toHaveLength(2)
     store().select('a')
     expect(saved).toHaveLength(2)
+  })
+
+  it('carries the banding fields through autosave', () => {
+    useDesignStore.setState({
+      bandingMaterials: [{ id: 'abs2', name: 'Cant ABS', color: '#c99f63', thickness: 2, milling: 1 }],
+    })
+    store().updatePanel('a', { name: 'Side' })
+    const savedDesign = JSON.parse(saved.at(-1)!)
+    expect(savedDesign.bandingMaterials).toEqual([
+      { id: 'abs2', name: 'Cant ABS', color: '#c99f63', thickness: 2, milling: 1 },
+    ])
   })
 })
 

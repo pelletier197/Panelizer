@@ -82,6 +82,39 @@ function cornerLayout(
 /** Sentinel `<select>` value shown when the selected panels disagree. */
 const MIXED = ''
 
+/** Sentinel `<select>` value for a panel carrying no banding at all. */
+const NONE = 'none'
+
+/** The four edge toggles in layout order. Edge numbering per lib/rounding:
+ *  edge *i* runs from corner *i* to corner *i+1*, and its outward direction
+ *  is `EDGE_DIRS[i]` in the face's frame — u along the length, v along the
+ *  width, both pointing the way their world axes do (rounding.ts). Edge 0
+ *  therefore faces −v: the *bottom* on a panel whose width runs up, which is
+ *  what the viewport bands when the toggle is lit — the labels follow the
+ *  renderer, not a screen frame with v going down. */
+const EDGE_SIDES: { index: 0 | 1 | 2 | 3; name: string }[] = [
+  { index: 0, name: 'Bottom' },
+  { index: 1, name: 'Right' },
+  { index: 2, name: 'Top' },
+  { index: 3, name: 'Left' },
+]
+
+/**
+ * The label of an edge toggle: the face square with that edge thickened —
+ * the band running along it, the way CornerIcon marks a rounded corner.
+ * The sides follow `EDGE_SIDES`: index 0 draws its bottom, 1 its right,
+ * 2 its top, 3 its left.
+ */
+function EdgeIcon({ edge }: { edge: 0 | 1 | 2 | 3 }) {
+  const sides = ['M1 11 H11', 'M11 1 V11', 'M1 1 H11', 'M1 1 V11']
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className="my-px">
+      <rect x="1" y="1" width="10" height="10" className="stroke-current opacity-30" strokeWidth="1" />
+      <path d={sides[edge]} className="stroke-current" strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function RotateIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -173,8 +206,16 @@ type GrainMode = 'auto' | Grain
 
 const GRAIN_MODES: { mode: GrainMode; label: string; title: string }[] = [
   { mode: 'auto', label: 'Auto', title: 'Along the longer edge, following it as the panel is resized' },
-  { mode: 'length', label: 'Length', title: "Along the panel's length, whatever its size" },
-  { mode: 'width', label: 'Width', title: "Along the panel's width, whatever its size" },
+  {
+    mode: 'length',
+    label: 'Length',
+    title: "Along the panel's Length dimension — the Face field above, whatever its size. A turn re-reads it, so the wood keeps its direction",
+  },
+  {
+    mode: 'width',
+    label: 'Width',
+    title: "Along the panel's Width dimension — the Face field above, whatever its size. A turn re-reads it, so the wood keeps its direction",
+  },
   { mode: 'none', label: 'Any', title: 'No grain to keep: the cutlist may turn the part to fit (and wood shows along its length)' },
 ]
 
@@ -195,6 +236,7 @@ export function PropertiesPanel() {
     useShallow((s) => s.panels.filter((p) => s.selectedIds.includes(p.id))),
   )
   const materials = useDesignStore((s) => s.materials)
+  const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   const touch = useTouch()
   const unit = useDesignStore((s) => s.unit)
   const precision = useDesignStore((s) => s.precision)
@@ -257,6 +299,36 @@ export function PropertiesPanel() {
 
   const name = shared(selected, (p) => p.name)
   const material = shared(selected, (p) => p.materialId)
+  // Banding: all-or-none per panel — one banding material and four edge
+  // flags. Panels carrying none read as `none`; a disagreement is `Mixed`.
+  const bandMaterial = shared(selected, (p) => p.banding?.materialId ?? NONE)
+  const setBandMaterial = (id: string) => {
+    if (id === NONE) update({ banding: undefined })
+    else
+      commitPanelPatches(
+        selected.map((p) => ({
+          id: p.id,
+          // A newly banded panel starts with all four edges flagged.
+          patch: { banding: { materialId: id, edges: p.banding?.edges ?? [true, true, true, true] } },
+        })),
+      )
+  }
+  const toggleEdge = (index: 0 | 1 | 2 | 3) => {
+    // Every selected panel carries the edge: take it off all of them;
+    // otherwise put it on all of them.
+    const next = !selected.every((p) => p.banding?.edges[index] === true)
+    commitPanelPatches(
+      selected.map((p) => {
+        const edges: [boolean, boolean, boolean, boolean] = [...(p.banding?.edges ?? [true, true, true, true])]
+        edges[index] = next
+        // Toggling an edge on a raw panel gives it banding — the shared
+        // material, or the first one when the selection disagrees.
+        const materialId =
+          p.banding?.materialId ?? (bandMaterial !== undefined && bandMaterial !== NONE ? bandMaterial : bandingMaterials[0].id)
+        return { id: p.id, patch: { banding: { materialId, edges } } }
+      }),
+    )
+  }
   // Automatic grain shows as Auto; any other, as the edge it runs along.
   const grainMode = shared(selected, (p): GrainMode => (isAutoGrain(p) ? 'auto' : p.grain))
   const setGrainMode = (mode: GrainMode) =>
@@ -367,6 +439,50 @@ export function PropertiesPanel() {
           </option>
         ))}
       </SelectField>
+
+      {/* Edge banding: all-or-none per panel — one banding material, the four
+          edge flags. Only shown once the design has banding materials to pick
+          from; an edge toggled on a raw panel bands it with the shared (or
+          first) material. */}
+      {bandingMaterials.length > 0 && (
+        <>
+          <SelectField label="Edge banding" value={bandMaterial ?? MIXED} onChange={(e) => setBandMaterial(e.target.value)}>
+            {bandMaterial === undefined && (
+              <option value={MIXED} disabled>
+                Mixed
+              </option>
+            )}
+            <option value={NONE}>None</option>
+            {bandingMaterials.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </SelectField>
+
+          <div className="flex items-center gap-2 py-[3px]">
+            <span className="text-small w-20 shrink-0 text-ink-dim">Banded edges</span>
+            <div className="flex flex-1 gap-1" role="group" aria-label="Banded edges">
+              {EDGE_SIDES.map(({ index, name: side }) => {
+                const on = shared(selected, (p) => p.banding?.edges[index] ?? false) === true
+                return (
+                  <Button
+                    key={index}
+                    size="sm"
+                    className="flex-1"
+                    variant={on ? 'primary' : 'default'}
+                    aria-pressed={on}
+                    title={on ? `Take the band off the ${side.toLowerCase()} edge` : `Band the ${side.toLowerCase()} edge`}
+                    onClick={() => toggleEdge(index)}
+                  >
+                    <EdgeIcon edge={index} /> {side}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Grain: how the cutlist may lay the part on the sheet, and the way a
           wood finish is drawn on it. Not a <Field>, for the reason below. */}

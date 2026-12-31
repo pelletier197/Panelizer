@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
+import { Color } from 'three'
 import { variantOf, type Finish, type Variant } from '../../lib/finishes'
-import type { Material } from '../../lib/materials'
+import type { EdgeLook, Material } from '../../lib/materials'
 import { drawPattern } from '../../lib/patterns'
+import { chipTexture, pliesTexture, RAW_EDGE } from '../viewport/finishLook'
 import { photoOf, stainFactor } from '../viewport/photos'
 
 /** Small pattern tiles as image URLs, for swatches; drawn once each. */
@@ -66,6 +68,39 @@ function photoSwatch(variant: Variant, color: string): string | null {
   const url = canvas.toDataURL()
   photoSwatches.set(key, url)
   return url
+}
+
+/** A raw edge's swatch: the chip or ply strip the mesh wears, tinted the way
+ *  the mesh tints it — the grain's own colour until an edge colour tints it.
+ *  Plies are drawn at a representative 18 mm: the picker knows the material,
+ *  not the panel's thickness. */
+const rawSwatches = new Map<string, CSSProperties>()
+
+export function edgeGrainSwatch(edgeLook: EdgeLook | undefined): CSSProperties {
+  if (edgeLook !== 'plies' && edgeLook !== 'chip') return { backgroundColor: RAW_EDGE }
+  const cached = rawSwatches.get(edgeLook)
+  if (cached) return cached
+  const texture = edgeLook === 'chip' ? chipTexture() : pliesTexture(18)
+  const { data, width, height } = texture.image as { data: Uint8Array; width: number; height: number }
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return { backgroundColor: RAW_EDGE }
+  const pixels = ctx.createImageData(width, height)
+  pixels.data.set(data)
+  const factor = new Color(RAW_EDGE)
+  const f = [factor.r, factor.g, factor.b]
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      const v = toLinear(pixels.data[i + c] / 255) * f[c]
+      pixels.data[i + c] = Math.round(255 * toSrgb(Math.min(1, v)))
+    }
+  }
+  ctx.putImageData(pixels, 0, 0)
+  const style = { backgroundImage: `url(${canvas.toDataURL()})`, backgroundSize: 'cover' }
+  rawSwatches.set(edgeLook, style)
+  return style
 }
 
 /** The CSS for a swatch of a look: the stained photo once it's loaded (call

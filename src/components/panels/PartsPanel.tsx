@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Panel } from '../../types/panel'
 import { buildParts, partsToCsv } from '../../lib/parts'
+import { totalBandingMeters } from '../../lib/banding'
 import { formatMeasurement, UNIT_SUFFIX, type Unit } from '../../lib/units'
 import { useDesignStore } from '../../store/designStore'
 import { useTooltip } from '../ui/useTooltip'
@@ -17,8 +18,8 @@ type PartRow = ReturnType<typeof buildParts>[number]
 /** Stable identity for a group row, so expand state survives re-derivation. */
 const groupKey = (r: PartRow) => `${r.length}x${r.width}x${r.thickness}@${r.material}`
 
-const NUM = 'px-1.5 py-1.5 text-right tabular-nums'
-const TXT = 'px-1.5 py-1.5 text-left'
+const NUM = 'overflow-hidden px-1.5 py-1.5 text-right tabular-nums'
+const TXT = 'overflow-hidden px-1.5 py-1.5 text-left'
 
 /** Live list of the project's parts, derived from the panels. Identical parts
  *  are grouped and counted; a group can be expanded to reach each panel on its
@@ -28,13 +29,18 @@ const TXT = 'px-1.5 py-1.5 text-left'
 export function PartsPanel() {
   const panels = useDesignStore((s) => s.panels)
   const materials = useDesignStore((s) => s.materials)
+  const bandingMaterials = useDesignStore((s) => s.bandingMaterials)
   const unit = useDesignStore((s) => s.unit)
   const selectedIds = useDesignStore((s) => s.selectedIds)
   const selectInBox = useDesignStore((s) => s.selectInBox)
   const setHidden = useDesignStore((s) => s.setHidden)
   const precision = useDesignStore((s) => s.precision)
-  const rows = useMemo(() => buildParts(panels, materials, unit, precision), [panels, materials, unit, precision])
+  const rows = useMemo(
+    () => buildParts(panels, materials, bandingMaterials, unit, precision),
+    [panels, materials, bandingMaterials, unit, precision],
+  )
   const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
+  const totalMetres = totalBandingMeters(rows)
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggleExpanded = (key: string) =>
@@ -77,14 +83,26 @@ export function PartsPanel() {
         // Fixed layout: a long part name must eat into its own column and
         // truncate, never squeeze the measurements into a multi-line wrap.
         <table className="w-full table-fixed border-collapse text-[13px]">
+          {/* Fixed layout shrinks every column proportionally once their
+              widths overflow the table, so the code columns' room comes
+              from the slack around them, not just added: the codes beside
+              the swatch and the shortened headers set the floor; Part
+              absorbs what is left. Cells clip rather than overflow
+              (overflow-hidden in NUM/TXT), so a header wider than its
+              column is cut, never merged into its neighbour's. */}
           <colgroup>
-            <col className="w-7" />
             <col className="w-5" />
-            <col className="w-8" />
+            <col className="w-4" />
+            <col className="w-[2.25rem]" />
             <col />
+            {/* Size's floor is the design's own longest string: "718.5 × 597"
+                with its padding, and an imperial fraction pair is wider
+                again. Measured against a test design's shorter string, this
+                column clipped the last digits. */}
             <col className="w-[6.5rem]" />
-            <col className="w-14" />
-            <col className="w-24" />
+            <col className="w-12" />
+            <col className="w-[3.25rem]" />
+            <col className="w-11" />
           </colgroup>
           <thead>
             <tr className="label-micro border-b border-edge-strong">
@@ -99,7 +117,14 @@ export function PartsPanel() {
                   export still carries them separately. */}
               <th className={NUM}>Size</th>
               <th className={NUM}>Thick.</th>
-              <th className={TXT}>Material</th>
+              {/* Material and banding show their short codes (see
+                  `lib/materialCodes`); the full names ride as tooltips — a
+                  sidebar column never fit "Cant ABS 2mm Eucalipt Maro".
+                  The headers are shortened with them: "MATERIAL" and
+                  "BANDING" at label-micro merged into one word across the
+                  narrow columns. */}
+              <th className={TXT}>Mat</th>
+              <th className={TXT}>Band</th>
             </tr>
           </thead>
           <tbody>
@@ -145,6 +170,7 @@ export function PartsPanel() {
 
       <p className="text-micro mt-2 mb-0 text-ink-faint">
         {plural(panels.length, 'panel')} · {plural(rows.length, 'unique part')} · dimensions in {UNIT_SUFFIX[unit]}
+        {totalMetres > 0 && <> · {totalMetres.toFixed(2)} m of banding</>}
       </p>
     </Section>
   )
@@ -248,11 +274,23 @@ function GroupRow({
         </td>
         <td className={NUM}>{fmt(row.thickness)}</td>
         <td className={cx(TXT, 'overflow-hidden')}>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5" title={row.material}>
             <Swatch color={row.color} />
-            <span className="truncate text-ink-dim">{row.material}</span>
+            <span className="truncate tabular-nums text-ink-dim">{row.materialCode}</span>
           </span>
           {tip.node}
+        </td>
+        <td className={cx(TXT, 'overflow-hidden')}>
+          {row.banding ? (
+            <span
+              className="block truncate tabular-nums text-ink-dim"
+              title={`${row.banding.name} · ${formatMeasurement(row.banding.thickness, unit)} thick · ${row.banding.metres.toFixed(2)} m per part`}
+            >
+              {row.banding.code}
+            </span>
+          ) : (
+            <span className="text-ink-faint">—</span>
+          )}
         </td>
       </tr>
       {children}
@@ -303,7 +341,7 @@ function ChildRow({
           <span className="truncate">{name}</span>
         </span>
       </td>
-      <td />
+      <td colSpan={2} />
     </tr>
   )
 }
